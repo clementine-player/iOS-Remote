@@ -265,6 +265,12 @@
             "value" : "%@ bintang"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ gwiazdek"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -1363,6 +1369,36 @@
             }
           }
         },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zaznaczonych"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zaznaczonych"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zaznaczony"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld zaznaczonych"
+                }
+              }
+            }
+          }
+        },
         "ru" : {
           "variations" : {
             "plural" : {
@@ -1547,6 +1583,36 @@
             }
           }
         },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenek"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenek"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenka"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenek"
+                }
+              }
+            }
+          }
+        },
         "ru" : {
           "variations" : {
             "plural" : {
@@ -1726,6 +1792,36 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld buah lagu ditambah ke dalam %@"
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenek dodanych do %@"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenek dodanych do %@"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenka dodana do %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld piosenek dodanych do %@"
                 }
               }
             }
@@ -3271,6 +3367,12 @@
             "value" : "Album"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Album"
+          }
+        },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3468,7 +3570,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Artysta / Rok"
+            "value" : "Artysta / Album"
           }
         },
         "pt-BR" : {
@@ -5141,7 +5243,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Utwór zignorowany :-("
+            "value" : "Zbanowane na Last.fm"
           }
         },
         "pt-BR" : {
@@ -5201,7 +5303,15 @@
       }
     },
     "Can't reach your iPhone" : {
-      "comment" : "On the Apple Watch, when it can't reach the iPhone the app is on."
+      "comment" : "On the Apple Watch, when it can't reach the iPhone the app is on.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удаётся связаться с вашим iPhone"
+          }
+        }
+      }
     },
     "Cancel" : {
       "localizations" : {
@@ -5769,6 +5879,12 @@
             "value" : "ကလီမန်တိုင်း"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5881,6 +5997,12 @@
             "value" : "ကလီမန်တိုင်းအဝေးထိန်း"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -5961,16 +6083,60 @@
       }
     },
     "Clementine Remote controls the Clementine music player on your computer. It only talks to your own Clementine, on your own network, and sends a crash report only if you say so." : {
-      "comment" : "In About, under the app's name and version."
+      "comment" : "In About, under the app's name and version.",
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote steruje odtwarzaczem muzyki Clementine na Twoim komputerze. Łączy się wyłącznie z Twoim odtwarzaczem Clementine w Twojej własnej sieci, a raport o awarii wysyła tylko wtedy, gdy się na to zgodzisz."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote управляет музыкальным проигрывателем Clementine на вашем компьютере. Он взаимодействует только с вашим собственным Clementine в вашей собственной сети и отправляет отчёт о сбое только с вашего согласия."
+          }
+        }
+      }
     },
     "Clementine Remote crashed last time it was running. Send a crash report to the developers so they can fix the problem?" : {
-      "comment" : "The question asked when the app starts after it crashed. The same in the Android app."
+      "comment" : "The question asked when the app starts after it crashed. The same in the Android app.",
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podczas ostatniego działania aplikacji Clementine Remote wystąpiła awaria. Czy wysłać raport o awarii do twórców aplikacji, aby mogli naprawić problem?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote завершился сбоем во время последнего запуска. Отправить отчёт о сбое разработчикам, чтобы они могли исправить проблему?"
+          }
+        }
+      }
     },
     "Clementine Remote on your iPhone connects to Clementine for this watch. Keep your iPhone nearby." : {
-      "comment" : "On the Apple Watch, under \"Can't reach your iPhone\"."
+      "comment" : "On the Apple Watch, under \"Can't reach your iPhone\".",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote на вашем iPhone подключается к Clementine для этих часов. Держите iPhone рядом."
+          }
+        }
+      }
     },
     "Clementine Remote quit unexpectedly" : {
-      "comment" : "The title of the question asked when the app starts after it crashed. The same in the Android app."
+      "comment" : "The title of the question asked when the app starts after it crashed. The same in the Android app.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote неожиданно завершился"
+          }
+        }
+      }
     },
     "Clementine can send its music here, when it plays on other devices. Takes effect the next time the app connects." : {
       "localizations" : {
@@ -6579,6 +6745,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clementine op %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine na %@"
           }
         },
         "pt-BR" : {
@@ -7667,7 +7839,15 @@
       }
     },
     "Connect to Clementine in Clementine Remote on your iPhone first." : {
-      "comment" : "On the Apple Watch, under \"Not connected\", when the iPhone has never connected."
+      "comment" : "On the Apple Watch, under \"Not connected\", when the iPhone has never connected.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сначала подключитесь к Clementine в Clementine Remote на вашем iPhone."
+          }
+        }
+      }
     },
     "Connect to the last Clementine when the app starts." : {
       "localizations" : {
@@ -7699,6 +7879,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Connettiti all'ultima istanza di Clementine all'avvio dell'applicazione."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Połącz do ostatnio używanego Clementine przy uruchomieniu aplikacji."
           }
         },
         "ru" : {
@@ -8285,7 +8471,15 @@
       }
     },
     "Copyright Sentry. Licensed under the MIT License." : {
-      "comment" : "In Open-source software, under Sentry: the library that catches crashes for crash reports."
+      "comment" : "In Open-source software, under Sentry: the library that catches crashes for crash reports.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Авторское право Sentry. Лицензировано по лицензии MIT."
+          }
+        }
+      }
     },
     "Couldn't connect to Clementine" : {
       "localizations" : {
@@ -8621,7 +8815,15 @@
       }
     },
     "Couldn't reach Clementine on %@." : {
-      "comment" : "On the Apple Watch, under \"Not connected\". The placeholder is Clementine's computer."
+      "comment" : "On the Apple Watch, under \"Not connected\". The placeholder is Clementine's computer.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось связаться с Clementine на %@."
+          }
+        }
+      }
     },
     "Couldn't reach Clementine." : {
       "localizations" : {
@@ -9884,7 +10086,15 @@
       }
     },
     "Don't send" : {
-      "comment" : "Answers the question after the app crashed. The same in the Android app."
+      "comment" : "Answers the question after the app crashed. The same in the Android app.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не отправлять"
+          }
+        }
+      }
     },
     "Don't shuffle" : {
       "localizations" : {
@@ -13909,6 +14119,12 @@
             "value" : "Last.fm"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last.fm"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16574,7 +16790,21 @@
       }
     },
     "Offer to send crash reports" : {
-      "comment" : "A switch in Settings. The same in the Android app."
+      "comment" : "A switch in Settings. The same in the Android app.",
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pytaj o wysyłanie raportu o awariach"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Предлагать отправку отчётов о сбоях"
+          }
+        }
+      }
     },
     "On iPad" : {
       "comment" : "The tab with the music saved on the iPad, as opposed to Clementine on the computer. Keep it short: it's a tab label, under an icon, beside four others.",
@@ -16887,7 +17117,15 @@
       }
     },
     "Open Clementine Remote on your iPhone." : {
-      "comment" : "On the Apple Watch, under \"Not connected\", before the iPhone has answered."
+      "comment" : "On the Apple Watch, under \"Not connected\", before the iPhone has answered.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Откройте Clementine Remote на вашем iPhone."
+          }
+        }
+      }
     },
     "Open Clementine Remote to connect" : {
       "localizations" : {
@@ -18828,6 +19066,12 @@
             "value" : "Afspeellijst"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lista odtwarzania"
+          }
+        },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19254,6 +19498,12 @@
             "value" : "Poort"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port"
+          }
+        },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19639,6 +19889,12 @@
             "value" : "Hinda %@ tärniga"
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oceń utwory na %@ gwiazdek"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19817,6 +20073,36 @@
             }
           }
         },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Oceń utwory na %lld gwiazdek"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Oceń utwory na %lld gwiazdek"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Oceń utwór na %lld gwiazdek"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Oceń utwory na %lld gwiazdek"
+                }
+              }
+            }
+          }
+        },
         "ru" : {
           "variations" : {
             "plural" : {
@@ -19879,6 +20165,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Hinnatud %@ tärniga"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utwory ocenione na %@ gwiazdek"
           }
         },
         "pt-BR" : {
@@ -20269,13 +20561,13 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Utwór oceniony na %lld gwiazdek"
+                  "value" : "Utwory ocenione na %lld gwiazdek"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Utwór oceniony na %lld gwiazdek"
+                  "value" : "Utwory ocenione na %lld gwiazdek"
                 }
               },
               "one" : {
@@ -20287,7 +20579,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Utwór oceniony na %lld gwiazdek"
+                  "value" : "Utwory ocenione na %lld gwiazdek"
                 }
               }
             }
@@ -22637,7 +22929,15 @@
       }
     },
     "Send report" : {
-      "comment" : "Answers the question after the app crashed. The same in the Android app."
+      "comment" : "Answers the question after the app crashed. The same in the Android app.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить отчёт"
+          }
+        }
+      }
     },
     "Set up in Clementine" : {
       "localizations" : {
@@ -24559,6 +24859,12 @@
             "value" : "Avvia la riproduzione con Clementine."
           }
         },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uruchamia odtwarzanie w Clementine."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -25627,7 +25933,21 @@
       }
     },
     "The next time the app starts after a crash, ask whether to send a report so the problem can be fixed. Takes effect when the app restarts." : {
-      "comment" : "Under the switch above. The same in the Android app."
+      "comment" : "Under the switch above. The same in the Android app.",
+      "localizations" : {
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Przy następnym uruchomieniu aplikacji po awarii pytaj, czy wysłać raport, aby można było naprawić problem. Wymaga ponownego uruchomienia aplikacji."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "При следующем запуске приложения после сбоя спрашивать, отправлять ли отчёт, чтобы проблему можно было исправить. Вступает в силу при перезапуске приложения."
+          }
+        }
+      }
     },
     "The phone's volume buttons change Clementine's volume while the app is open." : {
       "localizations" : {
@@ -25670,7 +25990,15 @@
       }
     },
     "The report says what the app was doing when it crashed, and which phone and system version it was running on. You'll be asked again each time the app crashes, and you can turn this off in Settings." : {
-      "comment" : "Under the question asked after the app crashed. The same in the Android app."
+      "comment" : "Under the question asked after the app crashed. The same in the Android app.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В отчёте указывается, что делало приложение в момент сбоя, а также на каком телефоне и версии системы оно работало. При каждом сбое приложения вас будут спрашивать снова, и это можно отключить в Настройках."
+          }
+        }
+      }
     },
     "There isn't enough space on this phone" : {
       "localizations" : {
