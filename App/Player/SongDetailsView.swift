@@ -192,6 +192,14 @@ private struct Rating: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Rating")
         .accessibilityValue("\(stars.formatted(.number.precision(.fractionLength(0...1)))) stars")
+        .accessibilityAdjustableAction { direction in
+            // Step in half-star increments for VoiceOver swipe adjustments.
+            switch direction {
+            case .increment: rate(min(5, (stars * 2).rounded() / 2 + 0.5))
+            case .decrement: rate(max(0.5, (stars * 2).rounded() / 2 - 0.5))
+            @unknown default: break
+            }
+        }
     }
 
     private func symbol(_ star: Int) -> String {
