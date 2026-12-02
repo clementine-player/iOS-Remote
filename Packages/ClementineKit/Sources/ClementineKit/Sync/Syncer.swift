@@ -232,6 +232,7 @@ public final class Syncer {
             serverID: syncing.serverID, manifests: manifests,
             send: { [weak session] in session?.send($0) }, server: { [weak session] in session?.endpoint },
             timeout: timeout)
+        defer { connection.invalidate() }
         do {
             status.results = try await engine.sync(connection).rules
         } catch is CancellationError {

@@ -1,9 +1,16 @@
+import CryptoKit
 import Foundation
 
 /// Where synced songs go in the synced songs' folder: `<artist>/<album>/<track> <title>`, as in the
 /// Android client.
 enum SyncFiles {
     private static let maxName = 100
+
+    /// Deterministic name for an in-progress sync file so interrupted downloads can resume.
+    static func partialName(serverID: String, itemKey: String, version: String) -> String {
+        let digest = SHA256.hash(data: Data("\(serverID)\0\(itemKey)\0\(version)".utf8))
+        return ".partial/" + digest.map { String(format: "%02x", $0) }.joined() + ".part"
+    }
 
     /// The folder `song` goes in, relative to the synced songs' folder, ending in "/".
     static func relativeDirectory(_ song: SongMetadata) -> String {

@@ -31,6 +31,16 @@ public enum RuleResult: Sendable, Equatable {
     case failed(String)
 }
 
+public enum SyncError: Error, Equatable, LocalizedError {
+    case insufficientSpace
+
+    public var errorDescription: String? {
+        switch self {
+        case .insufficientSpace: "Not enough free space on this device"
+        }
+    }
+}
+
 /// Brings what's on the phone in line with the rules for one Clementine: asks for each rule's
 /// manifest, downloads the songs that are new or changed into `folder`, with their covers, and
 /// deletes the songs that no rule wants any more. A song in several rules is downloaded once, and a
@@ -71,6 +81,10 @@ public struct SyncEngine: Sendable {
                 results[rule.id] = try await sync(rule, over: connection)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch let error as URLError where error.code == .cancelled {
+                // URLSession throws URLError(.cancelled) rather than CancellationError when
+                // Syncer.stop() cancels an active transfer; normalize so removeUnwanted() is skipped.
+                throw CancellationError()
             } catch {
                 results[rule.id] = .failed(error.localizedDescription)
             }
@@ -93,6 +107,18 @@ public struct SyncEngine: Sendable {
         for art in try await store.unusedArt() {
             try? FileManager.default.removeItem(at: folder.appending(path: art.path))
             try await store.removeArt(key: art.artKey)
+        }
+        // Sweep abandoned `.partial/` transfers older than 7 days so interrupted downloads don't accumulate.
+        let partialDir = folder.appending(path: ".partial", directoryHint: .isDirectory)
+        if let entries = try? FileManager.default.contentsOfDirectory(
+            at: partialDir, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles) {
+            let cutoff = Date().addingTimeInterval(-7 * 86_400)
+            for entry in entries {
+                if let modified = (try? entry.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                   modified < cutoff {
+                    try? FileManager.default.removeItem(at: entry)
+                }
+            }
         }
         return removed
     }
@@ -189,8 +215,15 @@ public struct SyncEngine: Sendable {
         let files = FileManager.default
         try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        // Downloaded beside it first, so a download cut short leaves no half a song.
-        let partial = file.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).part")
+        // Deterministic partial file so interrupted downloads can resume with HTTP Range/If-Range
+        // without leaving incomplete files at the final song path.
+        let partial = folder.appending(path: SyncFiles.partialName(serverID: serverID, itemKey: item.itemKey, version: item.version))
+        try files.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let existingPartial = (try? partial.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
+        let remaining = max(0, item.sizeBytes - existingPartial)
+        if remaining > 0, let free = LibraryStore.freeSpace(at: folder), free < remaining {
+            throw SyncError.insufficientSpace
+        }
         do {
             try await connection.download(item.url, to: partial)
             if files.fileExists(atPath: file.path) {
@@ -198,8 +231,23 @@ public struct SyncEngine: Sendable {
             } else {
                 try files.moveItem(at: partial, to: file)
             }
-        } catch {
+            try? files.removeItem(at: partial.appendingPathExtension("etag"))
+        } catch SyncConnectionError.status(let code) where (400..<500).contains(code) {
             try? files.removeItem(at: partial)
+            try? files.removeItem(at: partial.appendingPathExtension("etag"))
+            throw SyncConnectionError.status(code)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let error as URLError where error.code == .cancelled {
+            throw CancellationError()
+        } catch {
+            // Keep partial data for transient network failures so the next sync can resume; discard
+            // only if partial file is empty.
+            let size = (try? partial.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            if size == 0 {
+                try? files.removeItem(at: partial)
+                try? files.removeItem(at: partial.appendingPathExtension("etag"))
+            }
             throw error
         }
 
