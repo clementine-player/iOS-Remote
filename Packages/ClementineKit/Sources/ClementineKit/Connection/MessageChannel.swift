@@ -20,6 +20,7 @@ public final class MessageChannel: Sendable {
     private let connection: NWConnection
     private let queue = DispatchQueue(label: "org.clementine-player.remote.channel")
     private let counters = Mutex((sent: 0, received: 0))
+    private let connectedEndpoint = Mutex<Endpoint?>(nil)
     /// Whether its bytes count towards the app's [Traffic]: not for the Clementine end in tests.
     private let countsTraffic: Bool
 
@@ -46,6 +47,11 @@ public final class MessageChannel: Sendable {
         counters.withLock { $0 }
     }
 
+    /// The literal IP endpoint the underlying socket actually connected to, once ready.
+    public var remoteEndpoint: Endpoint? {
+        connectedEndpoint.withLock { $0 }
+    }
+
     /// Connects, giving up after [timeout].
     public func open(timeout: Duration = .seconds(3)) async throws {
         try Task.checkCancellation()
@@ -58,6 +64,10 @@ public final class MessageChannel: Sendable {
             connection.stateUpdateHandler = nil
             switch result {
             case .success:
+                if let resolved = Self.resolvedEndpoint(
+                    from: connection.currentPath?.remoteEndpoint, fallbackPort: self.endpoint.port) {
+                    self.connectedEndpoint.withLock { $0 = resolved }
+                }
                 continuation.resume()
             case .failure(let error):
                 connection.cancel()
@@ -206,6 +216,54 @@ public final class MessageChannel: Sendable {
                 connection.cancel()
             }
         }
+    }
+
+    // MediaHttpServer authorizes /s/, /d/, and /a/ requests by comparing peer IP against the
+    // protobuf socket. Extracting the literal IP prevents dual-stack Happy Eyeballs from picking
+    // a different address family for HTTP; IPv4-mapped IPv6 addresses are unwrapped to plain IPv4.
+    static func resolvedEndpoint(from endpoint: NWEndpoint?, fallbackPort: UInt16) -> Endpoint? {
+        guard case .hostPort(let host, let port) = endpoint else { return nil }
+        let portValue = port.rawValue == 0 ? fallbackPort : port.rawValue
+        switch host {
+        case .ipv4(let address):
+            return Endpoint(host: formatIPv4(address), port: portValue)
+        case .ipv6(let address):
+            if let ipv4 = address.asIPv4 {
+                return Endpoint(host: formatIPv4(ipv4), port: portValue)
+            }
+            return Endpoint(host: formatIPv6(address), port: portValue)
+        case .name(let name, _):
+            return Endpoint(host: name, port: portValue)
+        @unknown default:
+            return nil
+        }
+    }
+
+    private static func formatIPv4(_ address: IPv4Address) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        return address.rawValue.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress,
+                  inet_ntop(AF_INET, base, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else {
+                return address.debugDescription
+            }
+            return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        }
+    }
+
+    private static func formatIPv6(_ address: IPv6Address) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        let baseString = address.rawValue.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress,
+                  inet_ntop(AF_INET6, base, &buffer, socklen_t(INET6_ADDRSTRLEN)) != nil else {
+                return address.debugDescription
+            }
+            return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        }
+        // Link-local IPv6 addresses need their %interface zone to connect on the right interface.
+        if let interface = address.interface, !baseString.contains("%") {
+            return "\(baseString)%\(interface.name)"
+        }
+        return baseString
     }
 }
 
