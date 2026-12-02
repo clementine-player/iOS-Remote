@@ -51,6 +51,8 @@ final class AVPlayback: Playback {
     /// player, which may have moved on by the time it says an item ended.
     private var current: AVPlayerItem?
     private var queued: AVPlayerItem?
+    /// Monotonic counter so async `AVPlayerItem.seek` completions ignore superseded seeks or clears.
+    private var seekGeneration: UInt64 = 0
     private let cleanup = CleanupBag()
     /// Per item: its status, and the notifications of its end.
     private var itemObservations: [ObjectIdentifier: [Any]] = [:]
@@ -107,8 +109,18 @@ final class AVPlayback: Playback {
         current = item
         player.insert(item, after: nil)
         if startMs > 0 {
-            item.seek(to: CMTime(value: startMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero,
-                      completionHandler: nil)
+            let generation = seekGeneration
+            item.seek(
+                to: CMTime(value: startMs, timescale: 1000),
+                toleranceBefore: .zero, toleranceAfter: .zero
+            ) { @Sendable [weak self, weak item] _ in
+                // Notify only once AVPlayerItem finishes seeking so Desktop gets the post-seek
+                // timestamp rather than the pre-seek position.
+                Task { @MainActor in
+                    guard let self, let item, item === self.current, self.seekGeneration == generation else { return }
+                    self.listener?.playbackSeeked()
+                }
+            }
         }
         player.volume = volume
         if playing {
@@ -144,8 +156,18 @@ final class AVPlayback: Playback {
     }
 
     func seek(toMs positionMs: Int64) {
-        current?.seek(to: CMTime(value: positionMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero,
-                      completionHandler: nil)
+        guard let item = current else { return }
+        seekGeneration &+= 1
+        let generation = seekGeneration
+        item.seek(
+            to: CMTime(value: positionMs, timescale: 1000),
+            toleranceBefore: .zero, toleranceAfter: .zero
+        ) { @Sendable [weak self, weak item] _ in
+            Task { @MainActor in
+                guard let self, let item, item === self.current, self.seekGeneration == generation else { return }
+                self.listener?.playbackSeeked()
+            }
+        }
     }
 
     func setVolume(_ volume: Float) {
@@ -212,6 +234,7 @@ final class AVPlayback: Playback {
 
     /// Removes what's playing and queued.
     private func clear() {
+        seekGeneration &+= 1
         for item in [current, queued].compactMap({ $0 }) {
             forget(item)
         }
@@ -259,6 +282,7 @@ final class AVPlayback: Playback {
     /// Item [id] played to its end: the queued item follows, if there's one.
     private func ended(_ id: ObjectIdentifier) {
         guard let ended = current, ObjectIdentifier(ended) == id else { return }
+        seekGeneration &+= 1
         forget(ended)
         current = queued
         queued = nil
