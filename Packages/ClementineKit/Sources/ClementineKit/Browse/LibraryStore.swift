@@ -190,14 +190,24 @@ public actor LibraryStore {
         if let database {
             return database
         }
+        Self.excludeFromBackup(fileURL)
         let database = try Database(path: fileURL.path, readOnly: true)
         self.database = database
         return database
     }
 
+    /// Excludes the large, re-downloadable library database from iCloud backup.
+    private static func excludeFromBackup(_ url: URL) {
+        var target = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? target.setResourceValues(values)
+    }
+
     /// Downloads the library from Clementine, replacing the one on the phone.
     public func download(
-        from endpoint: Endpoint, authCode: Int32, progress: @escaping @Sendable (Progress) -> Void
+        from endpoint: Endpoint, authCode: Int32, receiveTimeout: Duration = .seconds(30),
+        progress: @escaping @Sendable (Progress) -> Void
     ) async throws(DownloadFailure) {
         let partial = fileURL.deletingLastPathComponent().appending(path: "library.db.part")
         try? FileManager.default.createDirectory(at: partial.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -211,7 +221,7 @@ public actor LibraryStore {
             try await channel.send(RemoteMessage(.getLibrary))
         } catch {
             channel.cancel()
-            throw .connection
+            throw Task.isCancelled ? .cancelled : .connection
         }
         defer { channel.cancel() }
 
@@ -221,7 +231,7 @@ public actor LibraryStore {
         while true {
             let message: RemoteMessage
             do {
-                message = try await channel.receive()
+                message = try await channel.receive(timeout: receiveTimeout)
             } catch {
                 throw Task.isCancelled ? .cancelled : .connection
             }
@@ -255,10 +265,25 @@ public actor LibraryStore {
         try? await channel.send(RemoteMessage(.disconnect))
 
         progress(.optimizing)
-        do {
+        if Task.isCancelled {
+            throw .cancelled
+        }
+        // Run synchronous SQLite integrity check and FTS indexing off the actor so callers
+        // aren't blocked and cancellation stops the build before swapping the live file.
+        let optimizeTask = Task.detached(priority: .userInitiated) {
             try Self.optimize(partial)
+        }
+        do {
+            try await withTaskCancellationHandler {
+                try await optimizeTask.value
+            } onCancel: {
+                optimizeTask.cancel()
+            }
         } catch {
-            throw .corrupt
+            throw Task.isCancelled ? .cancelled : .corrupt
+        }
+        if Task.isCancelled {
+            throw .cancelled
         }
         database = nil
         columns = nil
@@ -272,6 +297,7 @@ public actor LibraryStore {
                 throw .cantSave
             }
         }
+        Self.excludeFromBackup(fileURL)
     }
 
     /// Drops unavailable songs, and adds the full-text index and the indices browsing uses.

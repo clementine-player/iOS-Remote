@@ -326,6 +326,18 @@ struct LibraryTests {
         let pastLeaf = try await library.level(below: descendingSongs.items[0], grouping: .artist, sorting: .ascending)
         #expect(pastLeaf.items.isEmpty)
     }
+
+    @Test func timesOutAStalledLibraryDownload() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        // Accept CONNECT + GET_LIBRARY and then stall forever.
+        clementine.respond { _, _ in }
+
+        let library = LibraryStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        await #expect(throws: DownloadFailure.connection) {
+            try await library.download(from: clementine.endpoint, authCode: 0, receiveTimeout: .milliseconds(150)) { _ in }
+        }
+    }
 }
 
 final class ProgressLog: @unchecked Sendable {
