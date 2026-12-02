@@ -215,8 +215,19 @@ private struct Rating: View {
 
 /// The song's lyrics, asking Clementine for them the first time.
 private struct LyricsView: View {
+    // Key only on URL and title (for changing stream tracks) so arriving artwork or rating changes
+    // don't re-request lyrics or reset the timeout.
+    private struct TrackKey: Equatable {
+        let url: String
+        let title: String
+    }
+
     @Environment(RemoteSession.self) private var session
     @State private var gaveUp = false
+
+    private var trackKey: TrackKey? {
+        session.song.map { TrackKey(url: $0.url, title: $0.title) }
+    }
 
     var body: some View {
         Group {
@@ -244,11 +255,12 @@ private struct LyricsView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: session.song) {
+        .task(id: trackKey) {
             gaveUp = false
             session.requestLyrics()
-            // Clementine doesn't always answer when it finds nothing.
-            try? await Task.sleep(for: .seconds(15))
+            // Clementine doesn't always answer when it finds nothing. Don't set gaveUp if cancelled
+            // (view dismissed or track changed).
+            guard (try? await Task.sleep(for: .seconds(15))) != nil, !Task.isCancelled else { return }
             gaveUp = true
         }
     }
