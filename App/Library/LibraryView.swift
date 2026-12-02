@@ -62,11 +62,11 @@ private struct LibraryLevelView: View {
         .navigationBarTitleDisplayMode(opened == nil ? .large : .inline)
         .modifier(RefreshableIf(enabled: opened == nil) { await library.download() })
         .toolbar { toolbar }
-        .task(id: LoadKey(revision: library.revision, grouping: grouping, sorting: sorting, status: library.status)) {
+        .task(id: LoadKey(revision: library.revision, grouping: grouping, sorting: sorting)) {
             level = await library.level(below: opened)
             selection = []
         }
-        .task(id: SearchKey(revision: library.revision, query: query, status: library.status)) {
+        .task(id: SearchKey(revision: library.revision, query: query)) {
             guard opened == nil else { return }
             if isSearching {
                 // Waits for a pause in typing.
@@ -182,17 +182,17 @@ private struct LibraryLevelView: View {
         .accessibilityIdentifier("librarySmartPlaylists")
     }
 
+    // Deliberately omit library.status: keying on it would blank the list and cancel/restart
+    // loads and searches on every download progress chunk; revision bumps once ready.
     private struct LoadKey: Equatable {
         let revision: Int
         let grouping: String
         let sorting: String
-        let status: LibraryModel.Status
     }
 
     private struct SearchKey: Equatable {
         let revision: Int
         let query: String
-        let status: LibraryModel.Status
     }
 
     @ViewBuilder
