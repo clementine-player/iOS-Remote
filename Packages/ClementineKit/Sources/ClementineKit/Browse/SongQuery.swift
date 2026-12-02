@@ -59,8 +59,6 @@ struct SongQuery {
     let table: String
     /// A condition every row must meet, if any.
     var hiddenWhere = ""
-    /// Whether the table's URLs are encoded, as the library's are.
-    var decodesURLs = true
     /// The SQL a field stands for, when it isn't the column of that name.
     var expressions: [String: String] = [:]
 
@@ -110,7 +108,9 @@ struct SongQuery {
                 level: level,
                 selection: itemSelection,
                 kind: kind(ofLevel: level),
-                url: decodesURLs ? Self.decode(row[fields.count + 1] ?? "") : row[fields.count + 1] ?? "",
+                // Keep Clementine's QUrl::toEncoded() string verbatim so %23/#, %3F/?, and %
+                // round-trip safely when sent back to the server.
+                url: row[fields.count + 1] ?? "",
                 artist: row[fields.count + 2] ?? "",
                 album: row[fields.count + 3] ?? "")
             if !isSongLevel {
@@ -133,11 +133,6 @@ struct SongQuery {
             conditions.append(hiddenWhere)
         }
         return conditions.isEmpty ? "" : " WHERE " + conditions.joined(separator: " AND ")
-    }
-
-    /// Clementine stores URLs encoded; the app sends them back decoded, keeping any "+".
-    static func decode(_ url: String) -> String {
-        url.replacingOccurrences(of: "+", with: "%2B").removingPercentEncoding ?? url
     }
 }
 

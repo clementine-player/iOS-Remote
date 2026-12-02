@@ -127,7 +127,6 @@ public actor SearchStore {
         guard let searchID else { return nil }
         var query = SongQuery(fields: Self.fields, sorting: sorting, table: "results")
         query.hiddenWhere = "global_search_id = \(searchID)"
-        query.decodesURLs = false
         return SongBrowser(query: query)
     }
 }
