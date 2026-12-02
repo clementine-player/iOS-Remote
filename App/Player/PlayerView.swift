@@ -71,11 +71,39 @@ struct PlayerView: View {
                         HStack(alignment: .center, spacing: Metrics.space6) {
                             artwork
                                 .frame(width: max(side, 0), height: max(side, 0))
-                            controls
+                            // Allow scrolling when landscape height or larger Dynamic Type can't fit
+                            // the controls stack cleanly.
+                            ScrollView {
+                                controls
+                            }
+                            .scrollBounceBehavior(.basedOnSize)
                         }
                         .padding(.horizontal, Metrics.space6)
                         .padding(.bottom, Metrics.space4)
                         .frame(maxHeight: .infinity)
+                    } else if geometry.size.height < 600 {
+                        // Compact portrait heights (e.g. small phones or split view) scroll instead
+                        // of clipping controls.
+                        ScrollView {
+                            VStack(spacing: 0) {
+                                artwork
+                                    .frame(maxHeight: 160)
+                                    .padding(.top, Metrics.space3)
+                                songInfo
+                                    .padding(.top, Metrics.space4)
+                                SeekBar()
+                                    .padding(.top, Metrics.space3)
+                                TransportControls()
+                                    .padding(.top, Metrics.space1)
+                                VolumeSlider()
+                                    .padding(.top, Metrics.space2)
+                                actions
+                                    .padding(.top, Metrics.space2)
+                            }
+                            .padding(.horizontal, Metrics.space6)
+                            .padding(.bottom, Metrics.space2)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
                     } else {
                         VStack(spacing: 0) {
                             artwork
