@@ -147,7 +147,8 @@ final class WatchLink: NSObject {
         case .disconnected:
             guard !model.settings.lastHost.isEmpty else { return false }
             let name = model.settings.lastServerName
-            model.connect(host: model.settings.lastHost, name: name.isEmpty ? nil : name)
+            // Include the saved port so Watch-triggered connects work with non-default ports.
+            model.connect(host: model.settings.lastHost, port: model.settings.lastPort, name: name.isEmpty ? nil : name)
         case .connecting, .downloadingData, .reconnecting:
             break
         }
