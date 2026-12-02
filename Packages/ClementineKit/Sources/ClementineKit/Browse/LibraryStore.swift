@@ -293,8 +293,15 @@ public actor LibraryStore {
     }
 
     public static func freeSpace(at url: URL) -> Int64? {
-        let values = try? url.deletingLastPathComponent()
-            .resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        // URL.resourceValues fails on paths that don't exist yet (e.g. before the first
+        // download creates its folder), so walk up to the nearest existing ancestor.
+        var probe = url
+        while !FileManager.default.fileExists(atPath: probe.path) {
+            let parent = probe.deletingLastPathComponent()
+            if parent.path == probe.path { break }
+            probe = parent
+        }
+        let values = try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return values?.volumeAvailableCapacityForImportantUsage
     }
 }
