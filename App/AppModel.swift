@@ -36,6 +36,7 @@ final class AppModel {
     @ObservationIgnored private var scenePhase = ScenePhase.active
     /// The smart playlists being put on the playlist, by source id, with what was asked.
     @ObservationIgnored private var smartPlaylistAdds: [String: BrowseAddAction] = [:]
+    @ObservationIgnored private let routeObserver = RouteObserverBag()
 
     var selectedTab = Tab.queue
     /// The playlist picked in the queue, if any.
@@ -114,6 +115,22 @@ final class AppModel {
             self?.showAdded(action, result: result)
         }
         watch = WatchLink(model: self)
+        routeObserver.set(
+            NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification,
+                object: AVAudioSession.sharedInstance(),
+                queue: .main
+            ) { [weak self] notification in
+                // Pause both remote streaming and local playback when headphones or Bluetooth
+                // disconnect so audio doesn't continue out of the speaker.
+                let reason = (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt)
+                    .flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+                guard reason == .oldDeviceUnavailable else { return }
+                MainActor.assumeIsolated {
+                    self?.handleRouteUnavailable()
+                }
+            }
+        )
     }
 
     /// Whether Downloads is On this phone, with the music kept on the phone: when Clementine syncs
@@ -275,6 +292,11 @@ final class AppModel {
             return
         }
         try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+    }
+
+    private func handleRouteUnavailable() {
+        renderer.pauseLocally()
+        phonePlayer.pause()
     }
 
     /// Where synced songs go: beside the downloaded ones, so the Files app shows them too.
@@ -538,6 +560,33 @@ extension AppModel {
         Task {
             await run.value
             task.setTaskCompleted(success: true)
+        }
+    }
+}
+
+/// Holds a NotificationCenter observer behind an NSLock so `AppModel.deinit` (nonisolated on a
+/// `@MainActor` class) tears it down cleanly.
+private final class RouteObserverBag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var observer: NSObjectProtocol?
+
+    func set(_ observer: NSObjectProtocol) {
+        lock.lock()
+        let previous = self.observer
+        self.observer = observer
+        lock.unlock()
+        if let previous {
+            NotificationCenter.default.removeObserver(previous)
+        }
+    }
+
+    deinit {
+        lock.lock()
+        let observer = self.observer
+        self.observer = nil
+        lock.unlock()
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
         }
     }
 }
