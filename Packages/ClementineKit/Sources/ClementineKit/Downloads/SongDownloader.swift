@@ -222,9 +222,16 @@ public struct SongDownloader: Sendable {
     func file(for song: SongMetadata) -> URL {
         var folder = options.directory
         func append(_ name: String) {
-            let clean = Self.clean(name).trimmingCharacters(in: .whitespaces)
-            if !clean.isEmpty {
-                folder.append(path: clean, directoryHint: .isDirectory)
+            // Stripping dots can expose whitespace or vice versa (e.g. " . . x"); repeat until stable.
+            var candidate = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            while true {
+                let next = Self.clean(String(candidate.drop(while: { $0 == "." || $0.isWhitespace })))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if next == candidate { break }
+                candidate = next
+            }
+            if !candidate.isEmpty {
+                folder.append(path: candidate, directoryHint: .isDirectory)
             }
         }
         if let playlistName, options.playlistFolder {
@@ -240,13 +247,26 @@ public struct SongDownloader: Sendable {
         if name.isEmpty {
             name = Self.clean(song.title)
         }
+        if name.isEmpty {
+            // Never use an empty name: appending "" to `folder` resolves to `folder` itself.
+            name = "Untitled"
+        }
         return folder.appending(path: name, directoryHint: .notDirectory)
     }
 
-    /// Drops the characters the Android app keeps out of file names, except "-", which is harmless.
-    /// A name of only dots, such as "..", is dropped too, so no song is saved outside the folder.
+    /// Drops control characters and the characters the Android app keeps out of file names,
+    /// except "-", which is harmless. Leading dots and dot-only/blank names are dropped so no song
+    /// is saved hidden or outside the folder, while existing leading spaces remain intact.
     static func clean(_ name: String) -> String {
-        let clean = name.filter { !"\\~#%&*{}/:<>?|\"".contains($0) }
-        return clean.trimmingCharacters(in: .whitespaces).allSatisfy { $0 == "." } ? "" : clean
+        var clean = String(name.filter {
+            $0.unicodeScalars.allSatisfy { $0.value >= 0x20 } && !"\\~#%&*{}/:<>?|\"".contains($0)
+        })
+        if clean.trimmingCharacters(in: .whitespacesAndNewlines).allSatisfy({ $0 == "." }) {
+            return ""
+        }
+        while clean.first == "." {
+            clean.removeFirst()
+        }
+        return clean.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : clean
     }
 }
