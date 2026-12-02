@@ -7,7 +7,7 @@ import Synchronization
 public struct DiscoveredServer: Sendable, Hashable, Identifiable {
     /// The name Clementine announces, usually its computer's name.
     public var name: String
-    /// Its IPv4 address.
+    /// Its IPv4 or IPv6 address.
     public var host: String
     public var port: UInt16
 
@@ -197,61 +197,178 @@ public final class ServiceBrowser {
     }
 }
 
-/// Resolves a Bonjour service to an IPv4 address and port, with DNS-SD.
+/// Resolves a Bonjour service to an IPv4 or IPv6 address and port, with DNS-SD.
 private final class Resolver: @unchecked Sendable {
     typealias Handler = @Sendable (_ host: String, _ port: UInt16) -> Void
+
+    // DNSService C callbacks run on `queue` with a raw context pointer. Each active DNSServiceRef
+    // retains a CallbackBox (holding only a weak Resolver) and releases it on `queue` upon
+    // deallocation, preventing both UAF if Resolver deinits early and strong retain cycles.
+    private final class CallbackBox: @unchecked Sendable {
+        weak var resolver: Resolver?
+        init(_ resolver: Resolver) { self.resolver = resolver }
+    }
 
     private let handler: Handler
     private let queue = DispatchQueue(label: "org.clementine-player.remote.resolver")
     private var resolveRef: DNSServiceRef?
+    private var resolveBox: Unmanaged<CallbackBox>?
     private var addressRef: DNSServiceRef?
+    private var addressBox: Unmanaged<CallbackBox>?
     private var port: UInt16 = 0
+    private var ipv4Host: String?
+    private var ipv6Host: String?
+    private var cancelled = false
 
     init(name: String, type: String, handler: @escaping Handler) {
         self.handler = handler
         queue.async { self.resolve(name: name, type: type) }
     }
 
-    func cancel() {
-        queue.async {
-            self.resolveRef.map(DNSServiceRefDeallocate)
-            self.addressRef.map(DNSServiceRefDeallocate)
-            self.resolveRef = nil
-            self.addressRef = nil
+    deinit {
+        // Defer DNSServiceRefDeallocate + box.release() onto `queue` using a value copy so
+        // teardown serializes after any already-queued C callbacks once `self` is destroyed.
+        struct PendingDealloc: @unchecked Sendable {
+            let resolveRef: DNSServiceRef?
+            let resolveBox: Unmanaged<CallbackBox>?
+            let addressRef: DNSServiceRef?
+            let addressBox: Unmanaged<CallbackBox>?
+        }
+        let pending = PendingDealloc(
+            resolveRef: resolveRef, resolveBox: resolveBox, addressRef: addressRef, addressBox: addressBox)
+        if pending.resolveRef != nil || pending.addressRef != nil {
+            queue.async {
+                pending.resolveRef.map(DNSServiceRefDeallocate)
+                pending.resolveBox?.release()
+                pending.addressRef.map(DNSServiceRefDeallocate)
+                pending.addressBox?.release()
+            }
         }
     }
 
-    private var context: UnsafeMutableRawPointer {
-        Unmanaged.passUnretained(self).toOpaque()
+    func cancel() {
+        queue.async {
+            self.cancelled = true
+            self.teardownResolve()
+            self.teardownAddress()
+        }
+    }
+
+    private func teardownResolve() {
+        resolveRef.map(DNSServiceRefDeallocate)
+        resolveRef = nil
+        resolveBox?.release()
+        resolveBox = nil
+    }
+
+    private func teardownAddress() {
+        addressRef.map(DNSServiceRefDeallocate)
+        addressRef = nil
+        addressBox?.release()
+        addressBox = nil
     }
 
     private func resolve(name: String, type: String) {
-        let error = DNSServiceResolve(&resolveRef, 0, 0, name, type, "local.", { _, _, _, error, _, hostTarget, port, _, _, context in
-            guard error == kDNSServiceErr_NoError, let hostTarget, let context else { return }
-            let resolver = Unmanaged<Resolver>.fromOpaque(context).takeUnretainedValue()
-            resolver.found(hostTarget: String(cString: hostTarget), port: UInt16(bigEndian: port))
-        }, context)
+        guard !cancelled else { return }
+        let box = Unmanaged.passRetained(CallbackBox(self))
+        let error = DNSServiceResolve(
+            &resolveRef, 0, 0, name, type, "local.",
+            { _, _, interfaceIndex, error, _, hostTarget, port, _, _, context in
+                guard error == kDNSServiceErr_NoError, let hostTarget, let context else { return }
+                let box = Unmanaged<CallbackBox>.fromOpaque(context).takeUnretainedValue()
+                box.resolver?.found(
+                    hostTarget: String(cString: hostTarget), port: UInt16(bigEndian: port),
+                    interfaceIndex: interfaceIndex)
+            },
+            box.toOpaque())
         if error == kDNSServiceErr_NoError, let resolveRef {
+            resolveBox = box
             DNSServiceSetDispatchQueue(resolveRef, queue)
+        } else {
+            box.release()
         }
     }
 
-    private func found(hostTarget: String, port: UInt16) {
+    private func found(hostTarget: String, port: UInt16, interfaceIndex: UInt32) {
+        guard !cancelled else { return }
         self.port = port
-        addressRef.map(DNSServiceRefDeallocate)
-        addressRef = nil
-        let error = DNSServiceGetAddrInfo(&addressRef, 0, 0, DNSServiceProtocol(kDNSServiceProtocol_IPv4), hostTarget, { _, _, _, error, _, address, _, context in
-            guard error == kDNSServiceErr_NoError, let address, let context,
-                  address.pointee.sa_family == sa_family_t(AF_INET) else { return }
-            let resolver = Unmanaged<Resolver>.fromOpaque(context).takeUnretainedValue()
-            var ipv4 = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
-            var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            guard inet_ntop(AF_INET, &ipv4, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { return }
-            let host = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-            resolver.handler(host, resolver.port)
-        }, context)
+        ipv4Host = nil
+        ipv6Host = nil
+        teardownAddress()
+        let box = Unmanaged.passRetained(CallbackBox(self))
+        // Query both IPv4 and IPv6 on the resolved interface so IPv6-only servers resolve and
+        // link-local addresses keep their interface scope; track kDNSServiceFlagsAdd so
+        // address-removal callbacks clear stale IPs rather than overwriting live hosts.
+        let protocols = DNSServiceProtocol(kDNSServiceProtocol_IPv4 | kDNSServiceProtocol_IPv6)
+        let error = DNSServiceGetAddrInfo(
+            &addressRef, 0, interfaceIndex, protocols, hostTarget,
+            { _, flags, cbInterfaceIndex, error, _, address, _, context in
+                guard error == kDNSServiceErr_NoError, let address, let context else { return }
+                let box = Unmanaged<CallbackBox>.fromOpaque(context).takeUnretainedValue()
+                let isAdd = (flags & DNSServiceFlags(kDNSServiceFlagsAdd)) != 0
+                box.resolver?.handleAddress(address, isAdd: isAdd, interfaceIndex: cbInterfaceIndex)
+            },
+            box.toOpaque())
         if error == kDNSServiceErr_NoError, let addressRef {
+            addressBox = box
             DNSServiceSetDispatchQueue(addressRef, queue)
+        } else {
+            box.release()
         }
+    }
+
+    private func handleAddress(_ address: UnsafePointer<sockaddr>, isAdd: Bool, interfaceIndex: UInt32) {
+        guard !cancelled else { return }
+        switch Int32(address.pointee.sa_family) {
+        case AF_INET:
+            guard let host = Self.formatIPv4(address) else { return }
+            if isAdd {
+                ipv4Host = host
+            } else if ipv4Host == host {
+                ipv4Host = nil
+            }
+        case AF_INET6:
+            guard let host = Self.formatIPv6(address, interfaceIndex: interfaceIndex) else { return }
+            if isAdd {
+                ipv6Host = host
+            } else if ipv6Host == host {
+                ipv6Host = nil
+            }
+        default:
+            return
+        }
+        // Prefer IPv4 on dual-stack hosts so addresses stay stable when both families answer.
+        if let best = ipv4Host ?? ipv6Host {
+            handler(best, port)
+        }
+    }
+
+    static func formatIPv4(_ address: UnsafePointer<sockaddr>) -> String? {
+        var ipv4 = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr }
+        var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        guard inet_ntop(AF_INET, &ipv4, &buffer, socklen_t(INET_ADDRSTRLEN)) != nil else { return nil }
+        return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
+
+    static func formatIPv6(_ address: UnsafePointer<sockaddr>, interfaceIndex: UInt32) -> String? {
+        var sock6 = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee }
+        var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+        guard inet_ntop(AF_INET6, &sock6.sin6_addr, &buffer, socklen_t(INET6_ADDRSTRLEN)) != nil else { return nil }
+        let host = String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+        // Link-local IPv6 (fe80::/10) requires a %zone suffix to route on the right interface;
+        // fall back to DNS-SD's interfaceIndex if sockaddr_in6 leaves sin6_scope_id unset.
+        let isLinkLocal = sock6.sin6_addr.__u6_addr.__u6_addr8.0 == 0xFE
+            && (sock6.sin6_addr.__u6_addr.__u6_addr8.1 & 0xC0) == 0x80
+        let scope = sock6.sin6_scope_id != 0 ? sock6.sin6_scope_id : interfaceIndex
+        if isLinkLocal, scope != 0 {
+            var ifname = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
+            if if_indextoname(scope, &ifname) != nil {
+                let zone = String(decoding: ifname.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+                if !zone.isEmpty {
+                    return "\(host)%\(zone)"
+                }
+            }
+        }
+        return host
     }
 }
