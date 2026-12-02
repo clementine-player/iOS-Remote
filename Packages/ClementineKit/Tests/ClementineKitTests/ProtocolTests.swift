@@ -150,4 +150,9 @@ struct RetryAfterAndModesTests {
         missing.retryAfterSeconds = 0
         #expect(missing.retryAfter == nil)
     }
+
+    @Test func unknownRepeatModesMapToOff() {
+        #expect(RepeatMode(.repeatOneByOne) == .off)
+        #expect(RepeatMode(.repeatIntro) == .off)
+    }
 }
