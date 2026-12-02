@@ -110,7 +110,10 @@ final class DownloadsModel {
             endpoint: endpoint, authCode: model.session.authCode, request: request,
             playlistName: playlistName, options: DownloadOptions(directory: directory, settings: model.settings))
         let background = UIApplication.shared.beginBackgroundTask(withName: "Download") { [weak self] in
-            self?.cancel(id)
+            // iOS can invoke expiration handlers off the main thread; hop to @MainActor for cancel(_:).
+            Task { @MainActor [weak self] in
+                self?.cancel(id)
+            }
         }
         tasks[id] = Task {
             let (updates, continuation) = AsyncStream.makeStream(of: DownloadStatus.self, bufferingPolicy: .bufferingNewest(1))
