@@ -456,6 +456,39 @@ struct ConnectionTests {
         try await clementine.waitUntil { $0.received.last?.type == .requestPlaylistSongs }
         #expect(clementine.received.last?.requestPlaylistSongs.id == 1)
     }
+
+    @Test func messageChannelTimesOutAndCancelsWithoutHanging() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        // Accept connection and send nothing.
+        clementine.respond { _, _ in }
+
+        let channel = MessageChannel(endpoint: clementine.endpoint)
+        try await channel.open()
+        defer { channel.cancel() }
+
+        do {
+            _ = try await channel.receive(timeout: .milliseconds(120))
+            Issue.record("Expected receive to time out")
+        } catch let error as ChannelError {
+            #expect(error == .timedOut)
+        }
+
+        let cancelledChannel = MessageChannel(endpoint: clementine.endpoint)
+        try await cancelledChannel.open()
+        let receiveTask = Task {
+            try await cancelledChannel.receive(timeout: .seconds(5))
+        }
+        try await Task.sleep(for: .milliseconds(40))
+        receiveTask.cancel()
+        do {
+            _ = try await receiveTask.value
+            Issue.record("Expected cancellation")
+        } catch is CancellationError {
+            // Expected
+        }
+        cancelledChannel.cancel()
+    }
 }
 
 struct RemoteCommandTests {
