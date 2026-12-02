@@ -573,12 +573,21 @@ private struct JobRow: View {
                     // Once finished it may be an error, which should be read in full.
                     .lineLimit(job.isFinished ? nil : 1)
                 if !job.isFinished {
-                    ProgressView(value: job.status.progress)
+                    // Show an indeterminate bar until chunk sizes are known, and clamp against
+                    // server total-byte rounding.
+                    if case .downloading = job.status.state {
+                        ProgressView(value: min(max(job.status.progress, 0), 1))
+                    } else {
+                        ProgressView()
+                            .progressViewStyle(.linear)
+                    }
                 }
-                Text(job.sizes)
-                    .textStyle(.labelMedium)
-                    .monospacedDigit()
-                    .foregroundStyle(Palette.onSurfaceVariant)
+                if !job.sizes.isEmpty {
+                    Text(job.sizes)
+                        .textStyle(.labelMedium)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                }
             }
             Spacer(minLength: 0)
             if let cancel {
