@@ -29,6 +29,9 @@ struct SongDetailsView: View {
                     case .lyrics:
                         LyricsView()
                     }
+                } else {
+                    ContentUnavailableView("No song playing", systemImage: "music.note")
+                        .padding(.top, Metrics.space4)
                 }
             }
             .padding(.horizontal, Metrics.space6)
