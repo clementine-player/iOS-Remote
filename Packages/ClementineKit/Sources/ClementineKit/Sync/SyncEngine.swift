@@ -136,11 +136,18 @@ public struct SyncEngine: Sendable {
             }
         } catch {
             // Keep the songs downloaded so far as well as those it had, so a sync cut short
-            // carries on next time rather than starting again.
-            var kept = try await store.ruleItems(ruleID: rule.id).map(\.itemKey)
-            kept += keys.filter { !kept.contains($0) }
-            try await store.setRuleItems(ruleID: rule.id, serverID: rule.serverID, itemKeys: kept)
+            // carries on next time rather than starting again, provided the rule still exists.
+            // Re-checking avoids foreign-key failures if Syncer.remove() deleted the rule.
+            if (try await store.rule(id: rule.id)) != nil {
+                var kept = try await store.ruleItems(ruleID: rule.id).map(\.itemKey)
+                kept += keys.filter { !kept.contains($0) }
+                try await store.setRuleItems(ruleID: rule.id, serverID: rule.serverID, itemKeys: kept)
+            }
             throw error
+        }
+        // Guard against a concurrent Syncer.remove() deleting the rule before committing items.
+        guard (try await store.rule(id: rule.id)) != nil else {
+            throw CancellationError()
         }
         try await store.setRuleItems(ruleID: rule.id, serverID: rule.serverID, itemKeys: keys)
         var synced = rule
