@@ -409,6 +409,12 @@ private struct KeptRow: View {
 /// The songs of something kept on this phone, to play on the phone: Play plays them in order,
 /// Shuffle at random, and a song plays them from it. The song playing is marked.
 private struct KeptRuleView: View {
+    // Include running so the song list also reloads when a sync completes with the same count.
+    private struct ReloadKey: Equatable {
+        let songs: Int?
+        let running: Bool
+    }
+
     let ruleID: Int64
     @Environment(AppModel.self) private var model
     @State private var songs: [KeptSong]?
@@ -473,8 +479,8 @@ private struct KeptRuleView: View {
         }
         .navigationTitle(kept?.rule.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        // Read again as syncing changes them.
-        .task(id: kept?.songs) {
+        // Read again as syncing progresses or completes.
+        .task(id: ReloadKey(songs: kept?.songs, running: model.syncer.status.running)) {
             songs = await model.syncer.songs(ruleID)
         }
     }
