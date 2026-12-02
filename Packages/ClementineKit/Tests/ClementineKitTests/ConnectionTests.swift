@@ -496,10 +496,24 @@ struct RemoteCommandTests {
     @Test func sendsOneCommandOnAShortConnection() async throws {
         let clementine = try await FakeClementine()
         defer { clementine.stop() }
+        clementine.respondLikeClementine(authCode: 7)
         try await RemoteCommand.send(RemoteMessage(.next), to: clementine.endpoint, authCode: 7)
         try await clementine.waitUntil { $0.received.count == 3 }
         #expect(clementine.received.map(\.type) == [.connect, .next, .disconnect])
         #expect(clementine.received[0].requestConnect.authCode == 7)
         #expect(!clementine.received[0].requestConnect.sendPlaylistSongs)
+    }
+
+    @Test func rejectsCommandWhenAuthenticationFails() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respondLikeClementine(authCode: 7)
+        do {
+            try await RemoteCommand.send(RemoteMessage(.next), to: clementine.endpoint, authCode: 99)
+            Issue.record("Expected auth rejection")
+        } catch let error as RemoteCommandError {
+            #expect(error == .disconnected(.wrongAuthCode))
+        }
+        #expect(clementine.received.map(\.type) == [.connect])
     }
 }
