@@ -546,12 +546,17 @@ extension AppModel {
     /// Syncs for [task], over a network Download over allows, and asks for the next one.
     private func runBackgroundSync(_ task: BGTask) {
         scheduleBackgroundSync()
-        let run = Task {
-            guard let path = await NetworkMonitor.currentPath(),
+        let completion = BGTaskCompletion(task)
+        let run = Task<Bool, Never> {
+            // Check cancellation around the async path lookup so an already-expired task bails out
+            // without opening a connection.
+            guard !Task.isCancelled,
+                  let path = await NetworkMonitor.currentPath(),
                   BackgroundSync.allows(
-                      settings.downloadNetwork, expensive: path.expensive, constrained: path.constrained)
-            else { return }
-            await BackgroundSync.run(session: session, syncer: syncer, settings: settings) {
+                      settings.downloadNetwork, expensive: path.expensive, constrained: path.constrained),
+                  !Task.isCancelled
+            else { return false }
+            return await BackgroundSync.run(session: session, syncer: syncer, settings: settings) {
                 UIApplication.shared.applicationState == .background
             }
         }
@@ -560,11 +565,36 @@ extension AppModel {
             Task { @MainActor in
                 syncer.stop()
                 run.cancel()
+                // Report completion immediately on expiration rather than waiting for `run` to
+                // unwind so iOS doesn't terminate the process for missing the deadline.
+                completion.complete(success: false)
             }
         }
         Task {
-            await run.value
-            task.setTaskCompleted(success: true)
+            let success = await run.value
+            completion.complete(success: success)
+        }
+    }
+}
+
+/// Ensures `BGTask.setTaskCompleted(success:)` is invoked at most once across the competing
+/// normal-finish and iOS-expiration paths.
+private final class BGTaskCompletion: @unchecked Sendable {
+    private let task: BGTask
+    private let lock = NSLock()
+    private var finished = false
+
+    init(_ task: BGTask) {
+        self.task = task
+    }
+
+    func complete(success: Bool) {
+        lock.lock()
+        let shouldComplete = !finished
+        finished = true
+        lock.unlock()
+        if shouldComplete {
+            task.setTaskCompleted(success: success)
         }
     }
 }
