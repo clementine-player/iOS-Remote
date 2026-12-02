@@ -110,6 +110,16 @@ public final class Syncer {
         session.addObserver { [weak self] message in
             self?.handle(message)
         }
+        session.addStatusObserver { [weak self] status in
+            // Fail pending manifest continuations immediately when the session drops or suspends
+            // instead of stalling up to 60s per rule waiting on a dead connection.
+            switch status {
+            case .disconnected, .suspended, .reconnecting:
+                self?.manifests.failAll(SyncConnectionError.notConnected)
+            case .connecting, .downloadingData, .connected:
+                break
+            }
+        }
     }
 
     private func handle(_ message: RemoteMessage) {
@@ -230,7 +240,17 @@ public final class Syncer {
             progress: { [weak self] ruleID, now in await self?.show(now, for: ruleID) })
         let connection = ClementineSyncConnection(
             serverID: syncing.serverID, manifests: manifests,
-            send: { [weak session] in session?.send($0) }, server: { [weak session] in session?.endpoint },
+            send: { [weak session] in session?.send($0) },
+            server: { [weak session] in
+                guard let session,
+                      session.status == .connected || session.status == .downloadingData
+                else { return nil }
+                return session.connectedEndpoint ?? session.endpoint
+            },
+            isConnected: { [weak session] in
+                guard let session else { return false }
+                return session.status == .connected || session.status == .downloadingData
+            },
             timeout: timeout)
         defer { connection.invalidate() }
         do {

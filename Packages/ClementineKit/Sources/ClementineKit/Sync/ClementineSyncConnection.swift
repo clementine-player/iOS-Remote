@@ -18,11 +18,27 @@ public final class SyncManifests {
         }
     }
 
+    /// Fails every pending manifest request, such as when the session drops or suspends.
+    public func failAll(_ error: any Error = SyncConnectionError.notConnected) {
+        let pending = waiting
+        waiting.removeAll()
+        for waiter in pending.values {
+            waiter.continuation.resume(throwing: error)
+        }
+    }
+
     /// Sends [request] with [send], and waits for Clementine's answer for the same source: at
     /// most [timeout], after which it throws.
     func ask(
-        _ request: Pb_Remote_RequestSyncManifest, send: @MainActor (RemoteMessage) -> Void, timeout: Duration
+        _ request: Pb_Remote_RequestSyncManifest,
+        isConnected: @MainActor () -> Bool = { true },
+        send: @MainActor (RemoteMessage) -> Void,
+        timeout: Duration
     ) async throws -> Pb_Remote_ResponseSyncManifest {
+        try Task.checkCancellation()
+        guard isConnected() else {
+            throw SyncConnectionError.notConnected
+        }
         let id = UUID()
         let timer = Task { [weak self] in
             guard (try? await Task.sleep(for: timeout)) != nil else { return }
@@ -31,6 +47,18 @@ public final class SyncManifests {
         defer { timer.cancel() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
+                // If cancelled before storing, onCancel's @MainActor Task won't find waiting[id];
+                // resume right away instead of inserting a leaked continuation.
+                if Task.isCancelled {
+                    continuation.resume(throwing: CancellationError())
+                    return
+                }
+                // Re-check synchronously on @MainActor alongside waiting[id] insertion so a
+                // disconnect between hops cannot miss failAll() and stall until timeout.
+                guard isConnected() else {
+                    continuation.resume(throwing: SyncConnectionError.notConnected)
+                    return
+                }
                 // Listening before asking, so the answer can't come first.
                 waiting[id] = (request.sourceID, continuation)
                 send(RemoteMessage(.requestSyncManifest) { $0.requestSyncManifest = request })
@@ -280,17 +308,21 @@ public struct ClementineSyncConnection: SyncConnection {
     private let manifests: SyncManifests
     private let send: @MainActor @Sendable (RemoteMessage) -> Void
     private let server: @MainActor @Sendable () -> Endpoint?
+    private let isConnected: @MainActor @Sendable () -> Bool
     private let timeout: Duration
     private let box = SessionBox()
 
     public init(
         serverID: String, manifests: SyncManifests, send: @escaping @MainActor @Sendable (RemoteMessage) -> Void,
-        server: @escaping @MainActor @Sendable () -> Endpoint?, timeout: Duration = Self.manifestTimeout
+        server: @escaping @MainActor @Sendable () -> Endpoint?,
+        isConnected: @escaping @MainActor @Sendable () -> Bool = { true },
+        timeout: Duration = Self.manifestTimeout
     ) {
         self.serverID = serverID
         self.manifests = manifests
         self.send = send
         self.server = server
+        self.isConnected = isConnected
         self.timeout = timeout
     }
 
@@ -299,7 +331,7 @@ public struct ClementineSyncConnection: SyncConnection {
     }
 
     public func manifest(_ request: Pb_Remote_RequestSyncManifest) async throws -> Pb_Remote_ResponseSyncManifest {
-        try await manifests.ask(request, send: send, timeout: timeout)
+        try await manifests.ask(request, isConnected: isConnected, send: send, timeout: timeout)
     }
 
     public func download(_ path: String, to file: URL) async throws {
