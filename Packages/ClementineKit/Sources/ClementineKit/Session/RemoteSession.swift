@@ -34,6 +34,8 @@ public final class RemoteSession {
 
     public private(set) var status = Status.disconnected
     public private(set) var endpoint: Endpoint?
+    /// The literal IP endpoint of the current TCP socket, once connected.
+    public private(set) var connectedEndpoint: Endpoint?
     /// Clementine's name on the network, or its address.
     public private(set) var hostName = ""
     public private(set) var authCode: Int32 = 0
@@ -229,6 +231,7 @@ public final class RemoteSession {
     }
 
     private func reset() {
+        connectedEndpoint = nil
         clementineVersion = ""
         song = nil
         playState = .stopped
@@ -257,7 +260,7 @@ public final class RemoteSession {
         guard source === connection else { return }
         switch event {
         case .connected:
-            break
+            connectedEndpoint = source.resolvedEndpoint ?? endpoint
         case .message(let message):
             apply(message)
             for observer in observers.values {
@@ -268,7 +271,7 @@ public final class RemoteSession {
                 status = .reconnecting
             }
         case .reconnected:
-            break
+            connectedEndpoint = source.resolvedEndpoint ?? endpoint
         case .closed(let reason):
             drop()
             reset()

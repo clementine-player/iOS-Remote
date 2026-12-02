@@ -466,6 +466,7 @@ struct ConnectionTests {
         let channel = MessageChannel(endpoint: clementine.endpoint)
         try await channel.open()
         defer { channel.cancel() }
+        #expect(channel.remoteEndpoint == clementine.endpoint)
 
         do {
             _ = try await channel.receive(timeout: .milliseconds(120))

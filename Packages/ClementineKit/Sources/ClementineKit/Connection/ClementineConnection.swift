@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The app's connection to Clementine: connects, reports what Clementine sends, and keeps the
 /// connection up, reconnecting when Clementine goes quiet or the network drops.
@@ -55,6 +56,7 @@ public actor ClementineConnection {
 
     private let configuration: Configuration
     private let eventsContinuation: AsyncStream<Event>.Continuation
+    private let resolvedEndpointLock = Mutex<Endpoint?>(nil)
     private var channel: MessageChannel?
     private var lastHeard = ContinuousClock.now
     /// Whether Clementine has sent anything on this connection yet.
@@ -67,6 +69,13 @@ public actor ClementineConnection {
     private var watchdogTask: Task<Void, Never>?
     /// Bytes of the channels closed already.
     private var earlierBytes = (sent: 0, received: 0)
+
+    /// The literal IP endpoint of the active TCP socket, once connected. Stored in a Mutex so
+    /// `@MainActor` callers can read it synchronously without an actor hop; `MediaHttpServer`
+    /// requires HTTP requests to come from the same IP as the TCP socket.
+    public nonisolated var resolvedEndpoint: Endpoint? {
+        resolvedEndpointLock.withLock { $0 }
+    }
 
     public init(
         endpoint: Endpoint, authCode: Int32, renderer: RendererCapabilities? = nil,
@@ -199,6 +208,7 @@ public actor ClementineConnection {
 
     private func use(_ channel: MessageChannel) {
         self.channel = channel
+        resolvedEndpointLock.withLock { $0 = channel.remoteEndpoint ?? endpoint }
         lastHeard = .now
     }
 
