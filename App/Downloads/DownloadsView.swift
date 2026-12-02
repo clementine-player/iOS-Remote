@@ -589,6 +589,9 @@ private struct JobRow: View {
                         .foregroundStyle(Palette.onSurfaceVariant)
                 }
             }
+            // Combine only the info stack so VoiceOver doesn't merge the cancel button into row
+            // activation.
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             if let cancel {
                 Button("Cancel download", systemImage: "xmark", action: cancel)
@@ -599,7 +602,6 @@ private struct JobRow: View {
         }
         .contentShape(.rect)
         .listRowBackground(Palette.surface)
-        .accessibilityElement(children: .combine)
     }
 }
 
