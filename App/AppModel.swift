@@ -1,3 +1,4 @@
+import AVFoundation
 import BackgroundTasks
 import ClementineKit
 import SwiftUI
@@ -71,7 +72,14 @@ final class AppModel {
     init() {
         let session = RemoteSession()
         self.session = session
-        renderer = Renderer(playback: AVPlayback(), server: { session.endpoint }) { session.send($0) }
+        renderer = Renderer(
+            playback: AVPlayback(
+                // Use AppModel.shared because `self` isn't fully initialized yet (nowPlaying/watch
+                // come later), and route session changes through the central coordinator.
+                onActivateAudio: { AppModel.shared?.activatePlaybackSession(for: .clementine) },
+                onDeactivateAudio: { AppModel.shared?.deactivateAudioSessionIfIdle() }),
+            server: { session.endpoint }
+        ) { session.send($0) }
         internet = InternetBrowser { session.send($0) }
         syncer = Syncer(
             session: session, store: TestingFeatures.enabled ? Self.openSyncStore() : nil, folder: Self.syncedFolder)
@@ -84,6 +92,7 @@ final class AppModel {
         self.nowPlaying = nowPlaying
         renderer.onUpdate = { nowPlaying.update() }
         phonePlayer.onUpdate = { nowPlaying.update() }
+        phonePlayer.onActivateAudio = { [weak self] in self?.activatePlaybackSession(for: .phone) }
         syncer.networkAllows = { [network] in network.allows($0) }
         session.addObserver { [weak self, renderer, internet] message in
             renderer.handle(message)
@@ -207,6 +216,65 @@ final class AppModel {
         if session.playState == .playing {
             session.pause()
         }
+    }
+
+    /// Coordinates the single shared `AVAudioSession` between remote streaming (`Renderer`),
+    /// local phone playback (`PhonePlayer`), and physical volume-button interception.
+    var volumeButtonsShouldBeActive: Bool {
+        volumeButtonsShouldBeActive(enabled: settings.volumeButtons, scenePhase: scenePhase)
+    }
+
+    /// Takes `enabled` and `scenePhase` explicitly so `VolumeButtonsView` participates in SwiftUI
+    /// updates, and yields hardware buttons to iOS whenever audio plays on this phone.
+    func volumeButtonsShouldBeActive(enabled: Bool, scenePhase: ScenePhase) -> Bool {
+        enabled && scenePhase == .active && session.status.isActive
+            && !session.isPlayingHere && !isPlayingFromPhone
+            && renderer.item == nil && !phonePlayer.isPlaying
+    }
+
+    func activatePlaybackSession(for source: PlayFrom) {
+        // Pause the competing local audio owner before claiming the shared `.playback` session.
+        if source == .clementine {
+            if phonePlayer.isPlaying {
+                phonePlayer.pause()
+            }
+            if playFrom != .clementine {
+                playFrom = .clementine
+                nowPlaying?.update()
+            }
+        } else if source == .phone {
+            pauseClementine()
+            renderer.pauseLocally()
+        }
+        let audio = AVAudioSession.sharedInstance()
+        try? audio.setCategory(.playback, mode: .default, policy: .longFormAudio)
+        try? audio.setActive(true)
+    }
+
+    func activateVolumeButtonSession() -> Bool {
+        // Never downgrade an active `.playback` session to `.ambient`, which would let the mute
+        // switch or screen lock silence audio playing on this phone.
+        guard renderer.item == nil, !phonePlayer.isPlaying else { return false }
+        let audio = AVAudioSession.sharedInstance()
+        do {
+            try audio.setCategory(.ambient, options: [.mixWithOthers])
+            try audio.setActive(true)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func deactivateAudioSessionIfIdle(includingVolumeButtons: Bool = false) {
+        // Keep the session active if another owner (`PhonePlayer`, `Renderer`, or active
+        // volume-button monitoring) still relies on it.
+        guard renderer.item == nil, !phonePlayer.isPlaying else { return }
+        if !includingVolumeButtons, volumeButtonsShouldBeActive {
+            // Downgrade back to mixable .ambient when volume buttons remain the sole owner.
+            _ = activateVolumeButtonSession()
+            return
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
     }
 
     /// Where synced songs go: beside the downloaded ones, so the Files app shows them too.
