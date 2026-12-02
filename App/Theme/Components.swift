@@ -295,6 +295,19 @@ func formatBytes(_ bytes: Int64) -> String {
     ByteCountFormatter.string(fromByteCount: bytes, countStyle: .binary)
 }
 
+/// Device-specific wording and SF Symbol matching "On this phone" vs "On this iPad".
+enum ThisDevice {
+    @MainActor static var systemImage: String {
+        UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone"
+    }
+
+    @MainActor static var label: String {
+        UIDevice.current.userInterfaceIdiom == .pad
+            ? String(localized: "On this iPad", comment: "As \"On this phone\", on an iPad: music saved on the iPad, as opposed to Clementine on the computer.")
+            : String(localized: "On this phone")
+    }
+}
+
 extension ShuffleMode {
     var label: LocalizedStringResource {
         switch self {

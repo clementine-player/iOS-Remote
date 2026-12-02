@@ -149,9 +149,13 @@ struct ConnectView: View {
             } else {
                 Button("OK") {}
                 if model.songsOnPhone > 0 {
-                    Button(String(
-                        localized: "Play on this phone",
-                        comment: "A button in the dialog when connecting fails, and a shortcut on the app's icon: play the music saved on the phone instead of connecting."),
+                    Button(UIDevice.current.userInterfaceIdiom == .pad
+                        ? String(
+                            localized: "Play on this iPad",
+                            comment: "A button in the dialog when connecting fails on iPad: play the music saved on the iPad instead of connecting.")
+                        : String(
+                            localized: "Play on this phone",
+                            comment: "A button in the dialog when connecting fails, and a shortcut on the app's icon: play the music saved on the phone instead of connecting."),
                         action: model.playWithoutClementine)
                 }
             }
@@ -431,9 +435,9 @@ private struct OnPhoneRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Metrics.space4) {
-                IconTile(systemImage: UIDevice.current.userInterfaceIdiom == .pad ? "ipad" : "iphone")
+                IconTile(systemImage: ThisDevice.systemImage)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("On this phone")
+                    Text(ThisDevice.label)
                         .textStyle(.bodyLarge)
                         .foregroundStyle(Palette.onSurface)
                     Text(connecting

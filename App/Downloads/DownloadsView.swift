@@ -123,8 +123,12 @@ struct DownloadsView: View {
                         description: Text("Download songs, albums and playlists from the player, the queue and the library. They're saved in the Files app."))
                 }
             }
-            .navigationTitle(model.isOnThisPhone ? String(localized: "On this phone") : String(localized: "Downloads"))
-            .navigationSubtitle(downloads.freeSpace.map { String(localized: "\(formatBytes($0)) free on this phone") } ?? "")
+            .navigationTitle(model.isOnThisPhone ? ThisDevice.label : String(localized: "Downloads"))
+            .navigationSubtitle(downloads.freeSpace.map {
+                UIDevice.current.userInterfaceIdiom == .pad
+                    ? String(localized: "\(formatBytes($0)) free on this iPad", comment: "Navigation subtitle showing free storage space on the iPad.")
+                    : String(localized: "\(formatBytes($0)) free on this phone")
+            } ?? "")
             .connectionToolbar()
             .navigationDestination(for: KeptRoute.self) { route in
                 KeptRuleView(ruleID: route.ruleID)

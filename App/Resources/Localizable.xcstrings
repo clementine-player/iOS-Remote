@@ -175,6 +175,9 @@
         }
       }
     },
+    "%@ free on this iPad" : {
+      "comment" : "Navigation subtitle showing free storage space on the iPad."
+    },
     "%@ free on this phone" : {
       "localizations" : {
         "cs" : {
@@ -18375,6 +18378,9 @@
           }
         }
       }
+    },
+    "Play on this iPad" : {
+      "comment" : "A button in the dialog when connecting fails on iPad: play the music saved on the iPad instead of connecting."
     },
     "Play on this phone" : {
       "comment" : "A button in the dialog when connecting fails, and a shortcut on the app's icon: play the music saved on the phone instead of connecting.",
