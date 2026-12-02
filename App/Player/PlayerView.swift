@@ -520,6 +520,10 @@ private struct TransportButton: View {
 struct VolumeSlider: View {
     @Environment(AppModel.self) private var model
     @Environment(RemoteSession.self) private var session
+    // Hold the thumb position while dragging so delayed server volume echoes don't snap it back;
+    // isEditingVolume ensures non-drag updates (e.g. VoiceOver) don't strand draggingVolume.
+    @State private var draggingVolume: Double?
+    @State private var isEditingVolume = false
 
     var body: some View {
         HStack(spacing: Metrics.space3) {
@@ -531,13 +535,34 @@ struct VolumeSlider: View {
             } else {
                 Slider(
                     value: Binding(
-                        get: { Double(session.volume) },
+                        get: { draggingVolume ?? Double(session.volume) },
                         set: { value in
-                            if Int(value.rounded()) != session.volume {
-                                session.setVolume(Int(value.rounded()))
+                            if isEditingVolume {
+                                draggingVolume = value
+                            }
+                            let target = Int(value.rounded())
+                            if target != session.volume {
+                                session.setVolume(target)
                             }
                         }),
-                    in: 0...100)
+                    in: 0...100
+                ) { editing in
+                    isEditingVolume = editing
+                    if !editing {
+                        if let draggingVolume {
+                            let target = Int(draggingVolume.rounded())
+                            if target != session.volume {
+                                session.setVolume(target)
+                            }
+                        }
+                        draggingVolume = nil
+                    }
+                }
+                .onChange(of: session.volume) { _, _ in
+                    if !isEditingVolume {
+                        draggingVolume = nil
+                    }
+                }
                 .accessibilityLabel("Clementine volume")
                 .accessibilityValue("\(session.volume)%")
             }
