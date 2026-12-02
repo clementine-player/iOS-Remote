@@ -1,6 +1,7 @@
 import dnssd
 import Foundation
 import Network
+import Synchronization
 
 /// A Clementine found on the network.
 public struct DiscoveredServer: Sendable, Hashable, Identifiable {
@@ -31,15 +32,35 @@ public final class ServiceBrowser {
     /// Connecting to an address still works.
     public private(set) var isLocalNetworkDenied = false
 
-    private var browser: NWBrowser?
-    private var resolvers: [String: Resolver] = [:]
-    private var restart: Task<Void, Never>?
+    // ServiceBrowser is @MainActor, but deinit may execute off the main actor; keeping active
+    // handles in a Mutex lets deinit and stop() tear down NWBrowser and Resolvers thread-safely.
+    private let resources = Mutex<Resources>(Resources())
+
+    private struct Resources {
+        var browser: NWBrowser?
+        var resolvers: [String: Resolver] = [:]
+        var restart: Task<Void, Never>?
+    }
 
     /// How long to wait before looking again after browsing fails, or resolving a Clementine.
     static let retryDelay = Duration.seconds(2)
     static let resolveTimeout = Duration.seconds(5)
 
     public init() {}
+
+    deinit {
+        let state = resources.withLock { state -> Resources in
+            let old = state
+            state = Resources()
+            return old
+        }
+        state.restart?.cancel()
+        // Clear handlers before cancel() so teardown callbacks cannot fire or retain closures.
+        state.browser?.stateUpdateHandler = nil
+        state.browser?.browseResultsChangedHandler = nil
+        state.browser?.cancel()
+        state.resolvers.values.forEach { $0.cancel() }
+    }
 
     /// Starts looking, from scratch: call it again when the app comes back to the foreground, as
     /// iOS may have stopped the search while the app was suspended.
@@ -53,7 +74,8 @@ public final class ServiceBrowser {
             }
             Task { @MainActor in self?.update(names: Set(names)) }
         }
-        browser.stateUpdateHandler = { [weak self] state in
+        browser.stateUpdateHandler = { [weak self, weak browser] state in
+            guard let browser else { return }
             switch state {
             case .waiting(let error) where Self.isLocalNetworkDenied(error):
                 // Looking again won't help until it's allowed in Settings, and the app looks again
@@ -70,7 +92,7 @@ public final class ServiceBrowser {
             }
         }
         browser.start(queue: .main)
-        self.browser = browser
+        resources.withLock { $0.browser = browser }
     }
 
     /// Whether [error] means iOS refused the local network permission.
@@ -82,7 +104,7 @@ public final class ServiceBrowser {
     }
 
     private func denied(_ browser: NWBrowser) {
-        guard self.browser === browser else { return }
+        guard resources.withLock({ $0.browser === browser }) else { return }
         isLocalNetworkDenied = true
     }
 
@@ -90,30 +112,39 @@ public final class ServiceBrowser {
     /// still ready a moment later.
     private func ready(_ browser: NWBrowser) {
         guard isLocalNetworkDenied else { return }
-        Task { [weak self] in
+        Task { [weak self, weak browser] in
             try? await Task.sleep(for: Self.retryDelay)
-            guard let self, self.browser === browser, case .ready = browser.state else { return }
+            guard let self, let browser,
+                  self.resources.withLock({ $0.browser === browser }),
+                  case .ready = browser.state else { return }
             self.isLocalNetworkDenied = false
         }
     }
 
     private func retry(_ failed: NWBrowser) {
-        guard browser === failed, restart == nil else { return }
-        restart = Task { [weak self] in
+        let shouldStart = resources.withLock { $0.browser === failed && $0.restart == nil }
+        guard shouldStart else { return }
+        let restart = Task { [weak self, weak failed] in
             try? await Task.sleep(for: Self.retryDelay)
-            guard let self, !Task.isCancelled, self.browser === failed else { return }
-            self.restart = nil
+            guard let self, !Task.isCancelled, let failed,
+                  self.resources.withLock({ $0.browser === failed }) else { return }
+            self.resources.withLock { $0.restart = nil }
             self.start()
         }
+        resources.withLock { $0.restart = restart }
     }
 
     public func stop() {
-        restart?.cancel()
-        restart = nil
-        browser?.cancel()
-        browser = nil
-        resolvers.values.forEach { $0.cancel() }
-        resolvers = [:]
+        let old = resources.withLock { state -> Resources in
+            let current = state
+            state = Resources()
+            return current
+        }
+        old.restart?.cancel()
+        old.browser?.stateUpdateHandler = nil
+        old.browser?.browseResultsChangedHandler = nil
+        old.browser?.cancel()
+        old.resolvers.values.forEach { $0.cancel() }
         if !servers.isEmpty {
             servers = []
         }
@@ -124,11 +155,16 @@ public final class ServiceBrowser {
             isLocalNetworkDenied = false
         }
         servers.removeAll { !names.contains($0.name) }
-        for (name, resolver) in resolvers where !names.contains(name) {
-            resolver.cancel()
-            resolvers[name] = nil
+        let removed = resources.withLock { state -> [Resolver] in
+            var dropped: [Resolver] = []
+            for (name, resolver) in state.resolvers where !names.contains(name) {
+                dropped.append(resolver)
+                state.resolvers[name] = nil
+            }
+            return dropped
         }
-        for name in names where resolvers[name] == nil {
+        removed.forEach { $0.cancel() }
+        for name in names where resources.withLock({ $0.resolvers[name] == nil }) {
             resolve(name)
         }
     }
@@ -138,10 +174,11 @@ public final class ServiceBrowser {
         let resolver = Resolver(name: name, type: Self.serviceType) { [weak self] host, port in
             Task { @MainActor in self?.resolved(name: name, host: host, port: port) }
         }
-        resolvers[name] = resolver
+        resources.withLock { $0.resolvers[name] = resolver }
         Task { [weak self] in
             try? await Task.sleep(for: Self.resolveTimeout)
-            guard let self, self.resolvers[name] === resolver,
+            guard let self,
+                  self.resources.withLock({ $0.resolvers[name] === resolver }),
                   !self.servers.contains(where: { $0.name == name }) else { return }
             resolver.cancel()
             self.resolve(name)
@@ -149,7 +186,7 @@ public final class ServiceBrowser {
     }
 
     private func resolved(name: String, host: String, port: UInt16) {
-        guard resolvers[name] != nil else { return }
+        guard resources.withLock({ $0.resolvers[name] != nil }) else { return }
         let server = DiscoveredServer(name: name, host: host, port: port)
         if let index = servers.firstIndex(where: { $0.name == name }) {
             servers[index] = server
