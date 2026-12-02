@@ -105,19 +105,25 @@ public struct SyncEngine: Sendable {
         default: break
         }
 
-        var wanted: [(item: Pb_Remote_SyncItem, have: SyncedItem?)] = []
+        var wanted: [(item: Pb_Remote_SyncItem, have: SyncedItem?, needsDownload: Bool)] = []
         // A song a playlist has twice is kept once, where it first comes.
         var seen = Set<String>()
         for item in manifest.items where seen.insert(item.itemKey).inserted {
-            wanted.append((item, try await store.item(serverID: rule.serverID, itemKey: item.itemKey)))
+            let have = try await store.item(serverID: rule.serverID, itemKey: item.itemKey)
+            // Verify the file still exists on disk so missing tracks are re-downloaded even when
+            // the stored version matches.
+            let onDisk = have.map { FileManager.default.fileExists(atPath: folder.appending(path: $0.path).path) } ?? false
+            let needsDownload = have?.version != item.version || !onDisk
+            wanted.append((item, have, needsDownload))
         }
-        let total = wanted.count { $0.have?.version != $0.item.version }
+        let total = wanted.count(where: \.needsDownload)
         if total > 0 { await progress(rule.id, SyncProgress(done: 0, total: total)) }
         var downloaded = 0
         var keys: [String] = []
         do {
-            for (item, have) in wanted {
-                if have?.version != item.version {
+            for (item, have, needsDownload) in wanted {
+                try Task.checkCancellation()
+                if needsDownload {
                     try await download(item, serverID: rule.serverID, replacing: have, over: connection)
                     downloaded += 1
                     await progress(rule.id, SyncProgress(done: downloaded, total: total))
@@ -190,15 +196,16 @@ public struct SyncEngine: Sendable {
             throw error
         }
 
-        if let have, have.path != path {
-            try? files.removeItem(at: folder.appending(path: have.path))
-        }
+        // Persist the new database row before deleting any superseded file at a different path.
         try await store.putItem(
             SyncedItem(
                 serverID: serverID, itemKey: item.itemKey, version: item.version, path: path,
                 mimeType: item.mimeType, sizeBytes: item.sizeBytes, delivery: item.delivery,
                 artKey: await art(item, over: connection), metadata: try song.serializedData(),
                 pinned: have?.pinned ?? false, added: have?.added ?? now()))
+        if let have, have.path != path {
+            try? files.removeItem(at: folder.appending(path: have.path))
+        }
     }
 
     /// The key of `item`'s cover, downloading it if the phone doesn't have it yet; nil if it has
@@ -207,10 +214,10 @@ public struct SyncEngine: Sendable {
     private func art(_ item: Pb_Remote_SyncItem, over connection: some SyncConnection) async -> String? {
         guard item.hasArt, let path = SyncFiles.artPath(key: item.art.key) else { return nil }
         let key = item.art.key
-        if (try? await store.art(key: key)) != nil { return key }
-
         let file = folder.appending(path: path)
         let files = FileManager.default
+        // Check the file on disk too in case the cached cover was purged outside SyncStore.
+        if (try? await store.art(key: key)) != nil, files.fileExists(atPath: file.path) { return key }
         let partial = file.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).part")
         do {
             try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
