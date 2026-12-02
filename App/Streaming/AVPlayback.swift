@@ -8,6 +8,9 @@ import ClementineKit
 final class AVPlayback: Playback {
     weak var listener: PlaybackListener?
 
+    private let onActivateAudio: @MainActor () -> Void
+    private let onDeactivateAudio: @MainActor () -> Void
+
     private var player: AVQueuePlayer?
     private var volume: Float = 1
     /// What's playing, and what's queued to follow it. Kept here rather than read from the
@@ -22,6 +25,20 @@ final class AVPlayback: Playback {
     private var counted: [ObjectIdentifier: Int] = [:]
     /// Counts what's being fetched while there's a player.
     private var trafficTimer: Timer?
+
+    init(
+        onActivateAudio: @escaping @MainActor () -> Void = {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
+            try? session.setActive(true)
+        },
+        onDeactivateAudio: @escaping @MainActor () -> Void = {
+            try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        }
+    ) {
+        self.onActivateAudio = onActivateAudio
+        self.onDeactivateAudio = onDeactivateAudio
+    }
 
     var state: PlaybackState {
         guard let player, let current else { return .idle }
@@ -50,7 +67,9 @@ final class AVPlayback: Playback {
     }
 
     func load(_ source: PlaybackSource, startMs: Int64, playing: Bool) {
-        activateSession()
+        if playing {
+            onActivateAudio()
+        }
         let player = makePlayer()
         clear()
         let item = makeItem(source)
@@ -85,7 +104,7 @@ final class AVPlayback: Playback {
     }
 
     func play() {
-        activateSession()
+        onActivateAudio()
         player?.play()
     }
 
@@ -107,7 +126,7 @@ final class AVPlayback: Playback {
         guard let player else { return }
         player.pause()
         clear()
-        try? AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+        onDeactivateAudio()
         listener?.playbackStateChanged()
     }
 
@@ -144,12 +163,6 @@ final class AVPlayback: Playback {
         guard new > 0 else { return }
         Traffic.add(received: new)
         counted[id] = fetched
-    }
-
-    private func activateSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
-        try? session.setActive(true)
     }
 
     private func makeItem(_ source: PlaybackSource) -> AVPlayerItem {
