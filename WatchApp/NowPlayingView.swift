@@ -55,8 +55,10 @@ private struct PlayerView: View {
                     Button {
                         link.send(.love)
                     } label: {
+                        // Use white rather than Palette.onPrimary (dark brown on orange), which is
+                        // nearly invisible against watchOS's dark translucent toolbar.
                         Label("Love", systemImage: state.isLoved ? "heart.fill" : "heart")
-                            .foregroundStyle(Palette.onPrimary)
+                            .foregroundStyle(.white)
                     }
                     .disabled(state.isLoved)
                 }
