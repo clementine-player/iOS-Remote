@@ -15,9 +15,8 @@ final class DownloadsModel {
         let id: Int
         let kind: Kind
         var status = DownloadStatus()
-        /// Bytes a second, over the last few seconds.
         var speed: Int64 = 0
-        fileprivate var samples: [(time: ContinuousClock.Instant, bytes: Int64)] = []
+        fileprivate var rate = TrafficRate(window: .seconds(3))
 
         var isFinished: Bool {
             if case .finished = status.state { return true }
@@ -135,12 +134,8 @@ final class DownloadsModel {
         guard let index = jobs.firstIndex(where: { $0.id == id }) else { return }
         var job = jobs[index]
         job.status = status
-        let now = ContinuousClock.now
-        job.samples.append((now, status.bytes))
-        job.samples.removeAll { now - $0.time > .seconds(3) }
-        if let first = job.samples.first, let last = job.samples.last, last.time > first.time {
-            let seconds = (last.time - first.time).timeInterval
-            job.speed = Int64(Double(last.bytes - first.bytes) / max(seconds, 0.001))
+        if let rate = job.rate.add(Int(clamping: status.bytes)) {
+            job.speed = Int64(rate)
         }
         jobs[index] = job
     }
