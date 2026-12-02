@@ -224,8 +224,11 @@ extension DownloadsModel.Job {
 
     /// Bytes so far, of the total, and the speed while downloading.
     var sizes: String {
+        // Hide counts and speed until chunk 0 arrives or bytes transfer (e.g. while starting or on
+        // early failure).
+        guard status.totalBytes > 0 || status.bytes > 0 else { return "" }
         var text = "\(formatBytes(status.bytes)) / \(formatBytes(status.totalBytes))"
-        if !isFinished {
+        if !isFinished, speed > 0 {
             text += " (\(formatBytes(speed))/s)"
         }
         return text
