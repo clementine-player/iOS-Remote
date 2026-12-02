@@ -304,4 +304,38 @@ struct DownloadTests {
         ).run { _ in }
         #expect(status.state == .finished(.tooManyWrongAuthCodes(retryAfter: .seconds(600))))
     }
+
+    @Test func emptyFilenameAndTitleFallBackToUntitled() {
+        var song = SongMetadata()
+        song.filename = "..."
+        song.title = "/\\:"
+        var options = DownloadOptions(directory: URL(filePath: "/d"))
+        options.artistFolder = false
+        let downloader = SongDownloader(
+            endpoint: Endpoint(host: "x"), authCode: 0, request: RemoteMessage(.downloadSongs),
+            playlistName: nil, options: options)
+        #expect(downloader.file(for: song).path == "/d/Untitled")
+        #expect(SongDownloader.clean(" song.mp3") == " song.mp3")
+        #expect(SongDownloader.clean(".hidden.mp3") == "hidden.mp3")
+        #expect(SongDownloader.clean(" . . ") == " . . ")
+        #expect(SongDownloader.clean("..") == "")
+
+        var spacedDotArtist = SongMetadata()
+        spacedDotArtist.artist = ". . x"
+        spacedDotArtist.album = " . . "
+        spacedDotArtist.filename = "track.mp3"
+        var folderOptions = DownloadOptions(directory: URL(filePath: "/d"))
+        folderOptions.artistFolder = true
+        folderOptions.albumFolder = true
+        let folderDownloader = SongDownloader(
+            endpoint: Endpoint(host: "x"), authCode: 0, request: RemoteMessage(.downloadSongs),
+            playlistName: nil, options: folderOptions)
+        #expect(folderDownloader.file(for: spacedDotArtist).path == "/d/x/track.mp3")
+
+        var leadingSpaceDotArtist = SongMetadata()
+        leadingSpaceDotArtist.artist = " .Foo"
+        leadingSpaceDotArtist.album = "Bar"
+        leadingSpaceDotArtist.filename = "track.mp3"
+        #expect(folderDownloader.file(for: leadingSpaceDotArtist).path == "/d/Foo/Bar/track.mp3")
+    }
 }
