@@ -106,12 +106,6 @@ struct SongDetailsView: View {
                     Label("Love", systemImage: session.isLoved ? "heart.fill" : "heart")
                 }
                 .disabled(session.isLoved)
-                Button {
-                    session.ban()
-                    model.toasts.show("Banned on Last.fm")
-                } label: {
-                    Label("Ban", systemImage: "hand.thumbsdown")
-                }
             }
             .buttonStyle(.bordered)
         }
