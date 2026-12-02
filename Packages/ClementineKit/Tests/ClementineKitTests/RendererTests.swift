@@ -307,4 +307,21 @@ struct RendererTests {
             $0.received.contains { $0.type == .rendererStatus && $0.rendererStatus.itemID == 7 }
         }
     }
+
+    @Test func reportsPendingSeekTargetUntilByteRangeSeekCompletes() {
+        playback.positionMs = 10_000
+        renderer.handle(Self.load(Self.item(4, seek: .byteRange)))
+        playback.state = .playing
+        sent.messages = []
+
+        renderer.handle(RemoteMessage(.renderSeek) {
+            $0.requestRenderSeek.itemID = 4
+            $0.requestRenderSeek.positionMs = 95_000
+        })
+        #expect(sent.statuses.last?.positionMs == 95_000)
+
+        playback.positionMs = 95_200
+        renderer.playbackSeeked()
+        #expect(sent.statuses.last?.positionMs == 95_200)
+    }
 }
