@@ -466,14 +466,80 @@ public final class PhonePlayer {
         return await artwork(in: file)
     }
 
-    nonisolated private static func artwork(in file: URL) async -> Data? {
-        guard let metadata = try? await AVURLAsset(url: file).load(.commonMetadata) else { return nil }
-        for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierArtwork) {
-            if let data = try? await item.load(.dataValue) {
-                return data
+    nonisolated static func artwork(in file: URL) async -> Data? {
+        if let metadata = try? await AVURLAsset(url: file).load(.commonMetadata) {
+            for item in AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .commonIdentifierArtwork) {
+                if let data = try? await item.load(.dataValue), !data.isEmpty {
+                    return data
+                }
             }
         }
-        return nil
+        return flacPicture(in: file)
+    }
+
+    /// Reads an embedded `METADATA_BLOCK_PICTURE` block (type 6) from a FLAC file header without
+    /// loading the full audio stream into memory. Prefers Front Cover (type 3).
+    nonisolated static func flacPicture(in file: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let magic = try? handle.read(upToCount: 4), magic == Data("fLaC".utf8) else { return nil }
+
+        var fallback: Data?
+        while let header = try? handle.read(upToCount: 4), header.count == 4 {
+            let isLast = (header[0] & 0x80) != 0
+            let blockType = header[0] & 0x7F
+            let length = (Int(header[1]) << 16) | (Int(header[2]) << 8) | Int(header[3])
+            guard length >= 0 else { break }
+
+            // Cap picture block reads at 32 MiB to reject corrupt/oversized metadata headers.
+            if blockType == 6, length <= 32 * 1024 * 1024 {
+                guard let block = try? handle.read(upToCount: length), block.count == length else { break }
+                if let parsed = parseFLACPictureBlock(block) {
+                    if parsed.pictureType == 3 {
+                        return parsed.data
+                    }
+                    if fallback == nil {
+                        fallback = parsed.data
+                    }
+                }
+            } else {
+                guard let offset = try? handle.offset() else { break }
+                try? handle.seek(toOffset: offset + UInt64(length))
+            }
+            if isLast { break }
+        }
+        return fallback
+    }
+
+    nonisolated private static func parseFLACPictureBlock(_ block: Data) -> (pictureType: UInt32, data: Data)? {
+        func readUInt32(at offset: Int) -> UInt32? {
+            guard offset >= 0, offset + 4 <= block.count else { return nil }
+            let base = block.startIndex + offset
+            return (UInt32(block[base]) << 24)
+                | (UInt32(block[base + 1]) << 16)
+                | (UInt32(block[base + 2]) << 8)
+                | UInt32(block[base + 3])
+        }
+
+        var cursor = 0
+        guard let pictureType = readUInt32(at: cursor) else { return nil }
+        cursor += 4
+        guard let mimeLen = readUInt32(at: cursor), mimeLen <= block.count - (cursor + 4) else { return nil }
+        cursor += 4
+        let mimeStart = block.startIndex + cursor
+        let mime = String(data: block[mimeStart..<(mimeStart + Int(mimeLen))], encoding: .utf8)
+        cursor += Int(mimeLen)
+        // Per the FLAC spec, MIME "-->" indicates an external URI rather than embedded image bytes.
+        guard mime != "-->" else { return nil }
+
+        guard let descLen = readUInt32(at: cursor), descLen <= block.count - (cursor + 4) else { return nil }
+        cursor += 4 + Int(descLen)
+        // Skip width, height, depth, color count (16 bytes), then data length (4 bytes).
+        guard cursor + 16 <= block.count, let dataLen = readUInt32(at: cursor + 16) else { return nil }
+        cursor += 20
+        guard dataLen > 0, Int(dataLen) <= block.count - cursor else { return nil }
+        let dataStart = block.startIndex + cursor
+        return (pictureType, Data(block[dataStart..<(dataStart + Int(dataLen))]))
     }
 
     /// The song playing, or paused, as the app's player shows a song, with its cover.

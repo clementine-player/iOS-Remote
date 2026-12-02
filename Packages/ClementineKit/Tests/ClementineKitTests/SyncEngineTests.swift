@@ -463,4 +463,42 @@ struct PhonePlayerTests {
         #expect(PhonePlayer.upcoming(left, chosen: chosen, shuffled: false).map(\.itemKey) == ["b", "d"])
         #expect(Set(PhonePlayer.upcoming(left, chosen: chosen, shuffled: true).map(\.itemKey)) == ["b", "d"])
     }
+
+    @Test func extractsFLACFrontCoverPictureAndSkipsURI() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let flac = dir.appending(path: "cover.flac")
+
+        func pictureBlock(type: UInt32, mime: String, payload: Data, isLast: Bool) -> Data {
+            var body = Data()
+            func appendUInt32(_ value: UInt32) {
+                var be = value.bigEndian
+                withUnsafeBytes(of: &be) { body.append(contentsOf: $0) }
+            }
+            appendUInt32(type)
+            let mimeData = Data(mime.utf8)
+            appendUInt32(UInt32(mimeData.count))
+            body.append(mimeData)
+            appendUInt32(0) // description
+            appendUInt32(0); appendUInt32(0); appendUInt32(0); appendUInt32(0)
+            appendUInt32(UInt32(payload.count))
+            body.append(payload)
+
+            var header = Data([
+                (isLast ? 0x80 : 0x00) | 6,
+                UInt8((body.count >> 16) & 0xFF),
+                UInt8((body.count >> 8) & 0xFF),
+                UInt8(body.count & 0xFF),
+            ])
+            header.append(body)
+            return header
+        }
+
+        var contents = Data("fLaC".utf8)
+        contents.append(pictureBlock(type: 3, mime: "-->", payload: Data("ignored".utf8), isLast: false))
+        contents.append(pictureBlock(type: 3, mime: "image/png", payload: Data([0x89, 0x50, 0x4E, 0x47]), isLast: true))
+        try contents.write(to: flac)
+
+        #expect(PhonePlayer.flacPicture(in: flac) == Data([0x89, 0x50, 0x4E, 0x47]))
+    }
 }
