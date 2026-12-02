@@ -79,7 +79,9 @@ final class AppModel {
                 // come later), and route session changes through the central coordinator.
                 onActivateAudio: { AppModel.shared?.activatePlaybackSession(for: .clementine) },
                 onDeactivateAudio: { AppModel.shared?.deactivateAudioSessionIfIdle() }),
-            server: { session.endpoint }
+            // Prefer the active TCP socket's resolved IP so AVPlayer HTTP requests hit the same
+            // IP family; Clementine's MediaHttpServer rejects mismatched peer IPs with 403.
+            server: { session.connectedEndpoint ?? session.endpoint }
         ) { session.send($0) }
         internet = InternetBrowser { session.send($0) }
         syncer = Syncer(
