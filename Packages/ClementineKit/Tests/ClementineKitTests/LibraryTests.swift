@@ -72,7 +72,7 @@ struct LibraryTests {
         let songs = try await library.level(below: albums.items[0], grouping: .artistAlbum, sorting: .ascending)
         #expect(songs.kind == .song)
         #expect(songs.items.map(\.value) == ["Prélude", "Menuet", "Clair de lune"])
-        #expect(songs.items[0].url == "file:///m/Debussy/01 Prélude.ogg")
+        #expect(songs.items[0].url == "file:///m/Debussy/01%20Pr%C3%A9lude.ogg")
         #expect(songs.items[1].url == "file:///m/Debussy/02+Menuet.ogg")
         #expect(songs.items[0].artist == "Claude Debussy")
         #expect(songs.items[0].itemCount == nil)
@@ -232,7 +232,7 @@ struct LibraryTests {
         let songs = try await library.searchLevel(below: albums.items[0], sorting: .ascending)
         #expect(songs.items.map(\.value) == ["Prélude", "Menuet", "Clair de lune"])
         let urls = try await library.searchSongURLs(of: [artist], sorting: .ascending)
-        #expect(urls.first == "file:///m/Debussy/01 Prélude.ogg")
+        #expect(urls.first == "file:///m/Debussy/01%20Pr%C3%A9lude.ogg")
         #expect(urls.count == 3)
     }
 
@@ -241,7 +241,7 @@ struct LibraryTests {
         let artists = try await library.level(below: nil, grouping: .artistAlbum, sorting: .ascending)
         let urls = try await library.songURLs(of: [artists.items[1], artists.items[2]], grouping: .artistAlbum, sorting: .ascending)
         #expect(urls.count == 4)
-        #expect(urls.first == "file:///m/Debussy/01 Prélude.ogg")
+        #expect(urls.first == "file:///m/Debussy/01%20Pr%C3%A9lude.ogg")
     }
 
     @Test func forgetsAnotherClementinesLibrary() async throws {

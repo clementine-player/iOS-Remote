@@ -132,9 +132,11 @@ public actor LibraryStore {
             """, [match])
         return SearchSections(query: text, songs: rows.map { row in
             let values = row.map { $0 ?? "" }
+            // Keep Clementine's percent-encoded filename verbatim; decoding %23 or %3F breaks
+            // server-side QUrl parsing when tracks with #, ?, or % are queued or downloaded.
             return SearchCandidate(
                 item: BrowseItem(
-                    level: 2, selection: Array(values[0...2]), kind: .song, url: SongQuery.decode(values[4]),
+                    level: 2, selection: Array(values[0...2]), kind: .song, url: values[4],
                     artist: values[3], album: values[1]),
                 artist: values[3])
         })
