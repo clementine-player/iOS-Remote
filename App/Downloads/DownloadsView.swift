@@ -196,11 +196,12 @@ private struct PhoneArtistRows: View {
     let songs: [DownloadedSong]
 
     var body: some View {
-        let albums = DownloadedSong.albums(of: songs)
+        // Pre-group once per body pass to avoid scanning all albums and songs per artist row.
+        let albumsByArtist = Dictionary(grouping: DownloadedSong.albums(of: songs), by: \.artist)
+        let looseByArtist = Dictionary(grouping: songs.filter(\.album.isEmpty), by: \.artist)
         ForEach(DownloadedSong.artists(of: songs), id: \.self) { artist in
             // Counted as the library counts: albums, and songs on none.
-            let count = albums.filter { $0.artist == artist }.count
-                + songs.filter { $0.artist == artist && $0.album.isEmpty }.count
+            let count = (albumsByArtist[artist]?.count ?? 0) + (looseByArtist[artist]?.count ?? 0)
             NavigationLink(value: BrowseRoute.artist(artist)) {
                 MediaRow(title: artist, meta: String(localized: "\(count) items")) {
                     IconTile(systemImage: ItemKind.artist.systemImage)
