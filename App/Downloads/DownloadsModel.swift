@@ -91,7 +91,9 @@ final class DownloadsModel {
     }
 
     private func start(_ kind: Kind, _ request: RemoteMessage, playlistName: String?) {
-        guard let endpoint = model.session.endpoint else { return }
+        // Use the active socket's resolved IP so downloads hit the same address family as the
+        // session.
+        guard let endpoint = model.session.connectedEndpoint ?? model.session.endpoint else { return }
         let id = nextID
         nextID += 1
         var job = Job(id: id, kind: kind)

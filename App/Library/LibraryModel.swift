@@ -46,7 +46,9 @@ final class LibraryModel {
     }
 
     func download() {
-        guard downloadTask == nil, let endpoint = model.session.endpoint else { return }
+        // Use the active socket's resolved IP so library downloads hit the same IP family as the
+        // session.
+        guard downloadTask == nil, let endpoint = model.session.connectedEndpoint ?? model.session.endpoint else { return }
         if !model.network.allows(model.settings.downloadNetwork) {
             model.toasts.show(DownloadFailure.networkNotAllowed.message)
             return
