@@ -311,10 +311,26 @@ final class AVPlayback: Playback {
     /// What went wrong, and whether it's the network's doing, worth trying again.
     private nonisolated static func describe(_ error: Error?) -> (message: String, transient: Bool) {
         guard let error = error as NSError? else { return ("Playback failed", false) }
-        let network = error.domain == NSURLErrorDomain && [
+        return (error.localizedDescription, isTransientNetwork(error))
+    }
+
+    private nonisolated static func isTransientNetwork(_ error: NSError) -> Bool {
+        if error.domain == NSURLErrorDomain, [
             NSURLErrorNetworkConnectionLost, NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut,
-            NSURLErrorCannotConnectToHost,
-        ].contains(error.code)
-        return (error.localizedDescription, network)
+            NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed,
+            NSURLErrorResourceUnavailable,
+        ].contains(error.code) {
+            return true
+        }
+        if error.domain == NSPOSIXErrorDomain, [
+            Int(ECONNRESET), Int(ETIMEDOUT), Int(ENETDOWN), Int(ENETUNREACH), Int(EHOSTUNREACH), Int(EPIPE),
+        ].contains(error.code) {
+            return true
+        }
+        if let underlying = error.userInfo[NSUnderlyingErrorKey] as? NSError {
+            // AVFoundation often wraps the real NSURL/POSIX network drop inside NSUnderlyingErrorKey.
+            return isTransientNetwork(underlying)
+        }
+        return false
     }
 }
