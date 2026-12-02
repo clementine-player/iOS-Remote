@@ -8,6 +8,40 @@ import ClementineKit
 final class AVPlayback: Playback {
     weak var listener: PlaybackListener?
 
+    /// Holds KVO and timer tokens behind an NSLock so `deinit` (which is nonisolated on a
+    /// @MainActor class) can always tear them down if `stop()` wasn't called.
+    private final class CleanupBag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kvo: NSKeyValueObservation?
+        private var timer: Timer?
+
+        func attach(kvo: NSKeyValueObservation, timer: Timer) {
+            lock.lock()
+            let oldKVO = self.kvo
+            let oldTimer = self.timer
+            self.kvo = kvo
+            self.timer = timer
+            lock.unlock()
+            oldKVO?.invalidate()
+            oldTimer?.invalidate()
+        }
+
+        func clear() {
+            lock.lock()
+            let kvo = self.kvo
+            let timer = self.timer
+            self.kvo = nil
+            self.timer = nil
+            lock.unlock()
+            kvo?.invalidate()
+            timer?.invalidate()
+        }
+
+        deinit {
+            clear()
+        }
+    }
+
     private let onActivateAudio: @MainActor () -> Void
     private let onDeactivateAudio: @MainActor () -> Void
 
@@ -17,14 +51,11 @@ final class AVPlayback: Playback {
     /// player, which may have moved on by the time it says an item ended.
     private var current: AVPlayerItem?
     private var queued: AVPlayerItem?
-    /// KVO can call back on any thread: its handlers are @Sendable and hop to the main actor.
-    private var playerObservation: NSKeyValueObservation?
+    private let cleanup = CleanupBag()
     /// Per item: its status, and the notifications of its end.
     private var itemObservations: [ObjectIdentifier: [Any]] = [:]
     /// Per item: the bytes it has fetched that are already counted in [Traffic].
     private var counted: [ObjectIdentifier: Int] = [:]
-    /// Counts what's being fetched while there's a player.
-    private var trafficTimer: Timer?
 
     init(
         onActivateAudio: @escaping @MainActor () -> Void = {
@@ -126,6 +157,8 @@ final class AVPlayback: Playback {
         guard let player else { return }
         player.pause()
         clear()
+        cleanup.clear()
+        self.player = nil
         onDeactivateAudio()
         listener?.playbackStateChanged()
     }
@@ -138,14 +171,15 @@ final class AVPlayback: Playback {
         }
         let player = AVQueuePlayer()
         player.actionAtItemEnd = .advance
-        playerObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
+        let playerObservation = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
             Task { @MainActor in self?.listener?.playbackStateChanged() }
         }
         self.player = player
         // Twice a second, as the connection sheet reads it.
-        trafficTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        let trafficTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.countTraffic() }
         }
+        cleanup.attach(kvo: playerObservation, timer: trafficTimer)
         return player
     }
 
