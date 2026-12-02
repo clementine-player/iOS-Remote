@@ -246,23 +246,32 @@ final class AVPlayback: Playback {
     private func watch(_ item: AVPlayerItem) {
         let center = NotificationCenter.default
         let id = ObjectIdentifier(item)
+        // Capture item weakly and check object identity (===) so late callbacks can't collide with
+        // reused ObjectIdentifiers after an item is forgotten.
         itemObservations[id] = [
-            item.observe(\.status) { @Sendable [weak self] item, _ in
-                let failure = item.status == .failed ? AVPlayback.describe(item.error) : nil
+            item.observe(\.status) { @Sendable [weak self, weak item] observed, _ in
+                let failure = observed.status == .failed ? AVPlayback.describe(observed.error) : nil
                 Task { @MainActor in
-                    self?.listener?.playbackStateChanged()
+                    guard let self, let item, item === self.current || item === self.queued else { return }
+                    self.listener?.playbackStateChanged()
                     if let failure {
-                        self?.failed(id, message: failure.message, transient: failure.transient)
+                        self.failed(item, message: failure.message, transient: failure.transient)
                     }
                 }
             },
-            center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.ended(id) }
+            center.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self, weak item] _ in
+                MainActor.assumeIsolated {
+                    guard let item else { return }
+                    self?.ended(item)
+                }
             },
-            center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self] notification in
+            center.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main) { [weak self, weak item] notification in
                 // Stopping partway through is the network's doing: worth loading again.
                 let message = AVPlayback.describe(notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error).message
-                MainActor.assumeIsolated { self?.failed(id, message: message, transient: true) }
+                MainActor.assumeIsolated {
+                    guard let item else { return }
+                    self?.failed(item, message: message, transient: true)
+                }
             },
         ]
     }
@@ -279,9 +288,9 @@ final class AVPlayback: Playback {
         }
     }
 
-    /// Item [id] played to its end: the queued item follows, if there's one.
-    private func ended(_ id: ObjectIdentifier) {
-        guard let ended = current, ObjectIdentifier(ended) == id else { return }
+    /// [item] played to its end: the queued item follows, if there's one.
+    private func ended(_ item: AVPlayerItem) {
+        guard let ended = current, ended === item else { return }
         seekGeneration &+= 1
         forget(ended)
         current = queued
@@ -293,9 +302,9 @@ final class AVPlayback: Playback {
         }
     }
 
-    private func failed(_ id: ObjectIdentifier, message: String, transient: Bool) {
+    private func failed(_ item: AVPlayerItem, message: String, transient: Bool) {
         // Only the item playing matters: a queued one is loaded again if Clementine sends it.
-        guard let current, ObjectIdentifier(current) == id else { return }
+        guard let current, current === item else { return }
         listener?.playbackFailed(message, transient: transient)
     }
 
