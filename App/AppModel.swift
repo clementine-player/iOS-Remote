@@ -166,7 +166,8 @@ final class AppModel {
     func connectFromPhone() {
         isWithoutClementine = false
         let name = settings.lastServerName
-        connect(host: settings.lastHost, name: name.isEmpty ? nil : name)
+        // Pass saved lastPort so non-default ports are preserved when reconnecting from offline mode.
+        connect(host: settings.lastHost, port: settings.lastPort, name: name.isEmpty ? nil : name)
     }
 
     /// Offers Play on this phone on the app's icon while there's something to play.
@@ -362,7 +363,7 @@ final class AppModel {
     func connect(host: String, port: UInt16? = nil, name: String? = nil) {
         let host = host.trimmingCharacters(in: .whitespaces)
         guard !host.isEmpty else { return }
-        settings.remember(host: host, name: name)
+        settings.remember(host: host, name: name, port: port)
         stopAutoConnecting()
         connectProblem = nil
         session.connect(
@@ -378,7 +379,7 @@ final class AppModel {
         guard settings.autoConnect, !isAutoConnectOver, !settings.lastHost.isEmpty,
               session.status == .disconnected else { return }
         let name = settings.lastServerName
-        connect(host: settings.lastHost, name: name.isEmpty ? nil : name)
+        connect(host: settings.lastHost, port: settings.lastPort, name: name.isEmpty ? nil : name)
         autoConnectName = name.isEmpty ? nil : name
     }
 
@@ -391,7 +392,9 @@ final class AppModel {
         case .disconnected:
             // Only when the saved address couldn't be reached: not, say, for a wrong auth code.
             guard case .couldNotConnect? = session.closeReason else { return }
-        case .connecting where server.host != session.endpoint?.host:
+        // Compare host and port so a server restarted on a new port at the same IP still triggers
+        // reconnect.
+        case .connecting where Endpoint(host: server.host, port: server.port) != session.endpoint:
             break
         default:
             return
