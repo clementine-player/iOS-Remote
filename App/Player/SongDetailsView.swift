@@ -85,20 +85,7 @@ struct SongDetailsView: View {
             DetailRow(label: "File", value: song.filename)
         }
 
-        HStack(spacing: 0) {
-            Text("Rating")
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Palette.onSurfaceVariant)
-                .frame(width: 96, alignment: .leading)
-            Rating(stars: song.rating * 5) { stars in
-                session.rate(stars: stars)
-                if stars == stars.rounded() {
-                    model.toasts.show("Rated \(Int(stars)) stars")
-                } else {
-                    model.toasts.show("Rated \(stars.formatted()) stars")
-                }
-            }
-        }
+        ratingRow(for: song)
 
         if showLastFM {
             HStack(spacing: Metrics.space3) {
@@ -111,6 +98,39 @@ struct SongDetailsView: View {
                 .disabled(session.isLoved)
             }
             .buttonStyle(.bordered)
+        }
+    }
+
+    @ViewBuilder
+    private func ratingRow(for song: Song) -> some View {
+        // Stack vertically when narrow widths or large Dynamic Type can't fit five 44pt stars inline.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                Text("Rating")
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurfaceVariant)
+                    .frame(width: 96, alignment: .leading)
+                Rating(stars: song.rating * 5) { stars in
+                    rateSong(stars)
+                }
+            }
+            VStack(alignment: .leading, spacing: Metrics.space1) {
+                Text("Rating")
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurfaceVariant)
+                Rating(stars: song.rating * 5) { stars in
+                    rateSong(stars)
+                }
+            }
+        }
+    }
+
+    private func rateSong(_ stars: Float) {
+        session.rate(stars: stars)
+        if stars == stars.rounded() {
+            model.toasts.show("Rated \(Int(stars)) stars")
+        } else {
+            model.toasts.show("Rated \(stars.formatted()) stars")
         }
     }
 }
