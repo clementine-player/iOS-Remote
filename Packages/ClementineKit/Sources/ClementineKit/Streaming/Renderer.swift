@@ -125,10 +125,13 @@ public final class Renderer {
             guard item != nil else { return true }
             isPlaying = true
             playback.play()
+            // Report state changes synchronously instead of waiting for asynchronous KVO updates.
+            playbackStateChanged()
         case .renderPause:
             guard item != nil else { return true }
             isPlaying = false
             playback.pause()
+            playbackStateChanged()
         case .renderStop:
             clear()
             playback.stop()
@@ -170,6 +173,8 @@ public final class Renderer {
         next = nil
         reported = nil
         guard let source = self.source(item) else {
+            // Stop any prior track so an invalid new URL cannot leave old audio playing.
+            playback.stop()
             playbackFailed("Not a URL: \(item.url)", transient: false)
             return
         }
@@ -230,7 +235,9 @@ public final class Renderer {
         switch playback.state {
         case .idle: return .loading
         case .buffering: return isPlaying ? .buffering : .paused
-        case .playing: return .playing
+        // AVPlayer.timeControlStatus transitions asynchronously after pause(); report .paused
+        // immediately once isPlaying clears so Clementine doesn't bounce back to playing.
+        case .playing: return isPlaying ? .playing : .paused
         // Includes playback paused by iOS, such as for a call, which Clementine then shows.
         case .paused: return .paused
         }

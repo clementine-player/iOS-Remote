@@ -275,7 +275,7 @@ struct RendererTests {
         var item = Self.item(1)
         item.url = "/s/token/1"
         renderer.handle(Self.load(item))
-        #expect(playback.calls.isEmpty)
+        #expect(playback.calls == [.stop])
         let error = sent.messages.last { $0.type == .rendererError }?.rendererError
         #expect(error?.itemID == 1)
         #expect(error?.scope == .item)
