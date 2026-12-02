@@ -149,10 +149,14 @@ private struct InternetLevelView: View {
 /// What can be done with a node that can go on the playlist.
 struct InternetAddActions: View {
     let add: (BrowseAddAction) -> Void
+    @Environment(RemoteSession.self) private var session
 
     var body: some View {
         Button("Play now", systemImage: "play.fill") { add(.playNow) }
-        Button("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") { add(.playNext) }
+        // Match BrowseAddActions: only offer Play next when the connected Clementine supports it.
+        if session.canEnqueueNext {
+            Button("Play next", systemImage: "text.line.first.and.arrowtriangle.forward") { add(.playNext) }
+        }
         Button("Add to playlist", systemImage: "plus") { add(.append) }
         Button("Replace playlist", systemImage: "arrow.triangle.2.circlepath") { add(.replace) }
     }
