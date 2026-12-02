@@ -296,6 +296,36 @@ struct LibraryTests {
             try await library.download(from: clementine.endpoint, authCode: 0) { _ in }
         }
     }
+
+    @Test func keepsEncodedSpecialCharactersInSongURLsAndHandlesBoundsAndDescendingOrder() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let dbURL = directory.appending(path: "library.db")
+        let database = try Database(path: dbURL.path)
+        try database.execute("""
+            CREATE TABLE songs (title TEXT, album TEXT, artist TEXT, albumartist TEXT, track INTEGER,
+                disc INTEGER, year INTEGER, genre TEXT, filename BLOB, unavailable INTEGER DEFAULT 0,
+                effective_compilation INTEGER DEFAULT 0);
+            """)
+        let encodedURL = "file:///m/100%25%20%231%3Fquery.ogg"
+        try database.run(
+            "INSERT INTO songs (title, album, artist, albumartist, track, disc, year, genre, filename) VALUES (?, ?, ?, '', ?, ?, 2020, 'Pop', ?)",
+            [.text("First"), .text("Alpha"), .text("Artist"), .integer(1), .integer(1), .text(encodedURL)])
+        try database.run(
+            "INSERT INTO songs (title, album, artist, albumartist, track, disc, year, genre, filename) VALUES (?, ?, ?, '', ?, ?, 2020, 'Pop', ?)",
+            [.text("Second"), .text("Beta"), .text("Artist"), .integer(2), .integer(1), .text("file:///m/2.ogg")])
+        try LibraryStore.optimize(dbURL)
+
+        let library = LibraryStore(directory: directory)
+        let artist = try #require(try await library.level(below: nil, grouping: .artist, sorting: .ascending).items.first)
+        let descendingSongs = try await library.level(below: artist, grouping: .artist, sorting: .descending)
+        #expect(descendingSongs.items.map(\.value) == ["Second", "First"])
+        #expect(descendingSongs.items.last?.url == encodedURL)
+
+        // Drilling past the song level returns an empty level safely instead of crashing.
+        let pastLeaf = try await library.level(below: descendingSongs.items[0], grouping: .artist, sorting: .ascending)
+        #expect(pastLeaf.items.isEmpty)
+    }
 }
 
 final class ProgressLog: @unchecked Sendable {
