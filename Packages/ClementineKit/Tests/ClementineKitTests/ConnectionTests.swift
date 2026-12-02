@@ -447,6 +447,26 @@ struct ConnectionTests {
         #expect(await session.createPlaylist(named: "Nope", timeout: .milliseconds(200)) == nil)
     }
 
+    @Test func createPlaylistStopsImmediatelyWhenCancelled() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respondLikeClementine()
+
+        let session = RemoteSession()
+        session.connect(to: clementine.endpoint, authCode: 0)
+        try await eventually { session.status == .connected }
+
+        let started = ContinuousClock.now
+        let task = Task {
+            await session.createPlaylist(named: "CancelMe", timeout: .seconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(60))
+        task.cancel()
+        let result = await task.value
+        #expect(result == nil)
+        #expect(ContinuousClock.now - started < .seconds(2))
+    }
+
     @Test func disconnectSaysGoodbye() async throws {
         let clementine = try await FakeClementine()
         defer { clementine.stop() }

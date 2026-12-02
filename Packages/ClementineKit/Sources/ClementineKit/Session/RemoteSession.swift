@@ -592,11 +592,13 @@ public final class RemoteSession {
         let before = Set(playlists.map(\.id))
         send(Messages.createPlaylist(named: name))
         let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline, status.isActive {
+        while ContinuousClock.now < deadline, status.isActive, !Task.isCancelled {
             if let created = playlists.first(where: { !before.contains($0.id) }) {
                 return created
             }
-            try? await Task.sleep(for: .milliseconds(50))
+            // Check sleep's result as well as Task.isCancelled: `try? Task.sleep` swallows
+            // CancellationError, which would otherwise spin on @MainActor until `deadline`.
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return nil }
         }
         return nil
     }
