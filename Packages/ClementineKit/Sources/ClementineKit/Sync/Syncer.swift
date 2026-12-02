@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import os
+import Synchronization
 
 /// Whether songs can be synced from this Clementine to the phone.
 public struct Syncing: Sendable, Equatable {
@@ -90,7 +91,7 @@ public final class Syncer {
     @ObservationIgnored private let session: RemoteSession
     @ObservationIgnored private let settings: Settings
     @ObservationIgnored private let manifests = SyncManifests()
-    @ObservationIgnored private let timeout: Duration
+    @ObservationIgnored let timeout: Duration
     /// Whether the phone's network is one that Download over allows.
     @ObservationIgnored public var networkAllows: @MainActor (DownloadNetwork) -> Bool = { _ in true }
     /// While set, as during a background sync, only this Clementine syncs: another that connects
@@ -283,6 +284,44 @@ public final class Syncer {
         task = nil
     }
 
+    /// Serializes a background sync using a dedicated [externalSession] onto this single `Syncer`,
+    /// guaranteeing at most one `SyncEngine` touches `store` and `folder` at a time. Cancelling
+    /// this call cancels whichever sync task is currently running or being waited on.
+    func runExternalSync(using externalSession: RemoteSession) async {
+        let activeTask = Mutex<Task<Void, Never>?>(nil)
+        await withTaskCancellationHandler {
+            // Drain any pending foreground mutation or sync task before running on
+            // externalSession so only one SyncEngine touches store and folder at once.
+            while !Task.isCancelled && (mutationTask != nil || task != nil) {
+                if let current = task {
+                    activeTask.withLock { $0 = current }
+                    if Task.isCancelled { current.cancel() }
+                    await current.value
+                    activeTask.withLock { $0 = nil }
+                } else {
+                    await mutationTask?.value
+                }
+            }
+            guard !Task.isCancelled else { return }
+            let runner = Task {
+                await runOnce(using: externalSession)
+            }
+            activeTask.withLock { $0 = runner }
+            if Task.isCancelled { runner.cancel() }
+            task = runner
+            await runner.value
+            activeTask.withLock { $0 = nil }
+            if task == runner {
+                task = nil
+            }
+        } onCancel: {
+            activeTask.withLock { $0?.cancel() }
+        }
+        if again, !Task.isCancelled {
+            startSync()
+        }
+    }
+
     private func activeTaskValue() async {
         await task?.value
     }
@@ -307,8 +346,9 @@ public final class Syncer {
         try? target.setResourceValues(values)
     }
 
-    private func runOnce() async {
-        let syncing = session.syncing
+    private func runOnce(using externalSession: RemoteSession? = nil) async {
+        let syncSession = externalSession ?? session
+        let syncing = syncSession.syncing
         guard syncing.available else { return }
         guard networkAllows(settings.downloadNetwork) else {
             status.networkNotAllowed = true
@@ -326,6 +366,34 @@ public final class Syncer {
             status.unavailable = true
             return
         }
+
+        let activeManifests: SyncManifests
+        var messageObserver: UUID?
+        var statusObserver: UUID?
+        if let externalSession {
+            // Isolate background manifest waiters from self.manifests (wired to the foreground
+            // session) and detach the temporary observers once the external sync finishes.
+            let scoped = SyncManifests()
+            activeManifests = scoped
+            messageObserver = externalSession.addObserver { message in
+                scoped.handle(message)
+            }
+            statusObserver = externalSession.addStatusObserver { status in
+                switch status {
+                case .disconnected, .suspended, .reconnecting:
+                    scoped.failAll(SyncConnectionError.notConnected)
+                case .connecting, .downloadingData, .connected:
+                    break
+                }
+            }
+        } else {
+            activeManifests = manifests
+        }
+        defer {
+            if let messageObserver { syncSession.removeObserver(messageObserver) }
+            if let statusObserver { syncSession.removeStatusObserver(statusObserver) }
+        }
+
         status.running = true
         status.unavailable = false
         status.networkNotAllowed = false
@@ -333,17 +401,17 @@ public final class Syncer {
             store: store, folder: folder, supportedFormats: Renderer.formats,
             progress: { [weak self] ruleID, now in await self?.show(now, for: ruleID) })
         let connection = ClementineSyncConnection(
-            serverID: syncing.serverID, manifests: manifests,
-            send: { [weak session] in session?.send($0) },
-            server: { [weak session] in
-                guard let session,
-                      session.status == .connected || session.status == .downloadingData
+            serverID: syncing.serverID, manifests: activeManifests,
+            send: { [weak syncSession] in syncSession?.send($0) },
+            server: { [weak syncSession] in
+                guard let syncSession,
+                      syncSession.status == .connected || syncSession.status == .downloadingData
                 else { return nil }
-                return session.connectedEndpoint ?? session.endpoint
+                return syncSession.connectedEndpoint ?? syncSession.endpoint
             },
-            isConnected: { [weak session] in
-                guard let session else { return false }
-                return session.status == .connected || session.status == .downloadingData
+            isConnected: { [weak syncSession] in
+                guard let syncSession else { return false }
+                return syncSession.status == .connected || syncSession.status == .downloadingData
             },
             timeout: timeout)
         defer { connection.invalidate() }
