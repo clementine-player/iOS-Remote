@@ -53,7 +53,7 @@ struct SettingsView: View {
                 }
                 Toggle(isOn: $showLastFM) {
                     Text("Last.fm")
-                    Text("Show buttons to love and ban songs.")
+                    Text("Show a button to love songs.", comment: "Settings toggle subtitle under Last.fm.")
                 }
             }
 
