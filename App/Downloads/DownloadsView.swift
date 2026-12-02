@@ -513,7 +513,12 @@ extension KeptRule {
         }
         switch result {
         case .needsSetup(let message):
-            return message
+            let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty
+                ? String(
+                    localized: "Configure this in Clementine on your computer.",
+                    comment: "Fallback status under a kept rule when Clementine needs setup without providing a custom message.")
+                : trimmed
         case .gone:
             return String(
                 localized: "No longer in Clementine",

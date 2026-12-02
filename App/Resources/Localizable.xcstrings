@@ -7416,6 +7416,12 @@
         }
       }
     },
+    "Configure this in Clementine on your computer." : {
+      "comment" : "Fallback status under a kept rule when Clementine needs setup without providing a custom message."
+    },
+    "Configure this service in Clementine on your computer." : {
+      "comment" : "Fallback message when an internet service needs setup in Clementine without custom instructions."
+    },
     "Connect" : {
       "localizations" : {
         "ca" : {

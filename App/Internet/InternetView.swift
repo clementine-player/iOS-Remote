@@ -127,10 +127,15 @@ private struct InternetLevelView: View {
             case .loading:
                 ProgressView("Loading…")
             case .needsSetup(let message):
+                let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
                 ContentUnavailableView {
                     Label("Set up in Clementine", systemImage: "gearshape")
                 } description: {
-                    Text(message)
+                    Text(trimmed.isEmpty
+                        ? String(
+                            localized: "Configure this service in Clementine on your computer.",
+                            comment: "Fallback message when an internet service needs setup in Clementine without custom instructions.")
+                        : trimmed)
                 }
             case .ready:
                 ContentUnavailableView("Nothing here", systemImage: "globe")
