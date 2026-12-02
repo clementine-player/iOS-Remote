@@ -137,7 +137,7 @@ struct ConnectView: View {
                     .keyboardType(.numberPad)
                 Button("Cancel", role: .cancel) {}
                 Button("Connect") {
-                    if let code = Int32(authCode) {
+                    if let code = Int32(authCode.trimmingCharacters(in: .whitespaces)) {
                         model.connect(authCode: code)
                     } else {
                         model.toasts.show("That isn't a valid code")
@@ -157,6 +157,12 @@ struct ConnectView: View {
             }
         } message: { problem in
             Text(problemMessage(problem))
+        }
+        .onChange(of: model.connectProblem) { _, problem in
+            // Clear any previously entered code so re-prompting doesn't prefill a rejected one.
+            if problem == .authCode {
+                authCode = ""
+            }
         }
     }
 
