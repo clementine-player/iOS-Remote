@@ -391,7 +391,12 @@ struct SeekBar: View {
             VStack(spacing: 0) {
                 Slider(
                     value: Binding(
-                        get: { dragging ?? min(seconds, Double(max(length, 1))) },
+                        get: {
+                            // Streams and stopped tracks can report length <= 0; park the disabled
+                            // slider at 0 rather than computing a position against the fallback 0...1 range.
+                            guard length > 0 else { return 0 }
+                            return dragging ?? min(seconds, Double(length))
+                        },
                         set: { dragging = $0 }),
                     in: 0...Double(max(length, 1))
                 ) { editing in
