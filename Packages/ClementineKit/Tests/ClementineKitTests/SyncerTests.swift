@@ -118,6 +118,24 @@ struct SyncerTests {
         }
     }
 
+    @Test func manifestFailsImmediatelyWhenDisconnectedBeforeAsk() async throws {
+        let sent = Sent()
+        let conn = ClementineSyncConnection(
+            serverID: Self.server, manifests: SyncManifests(),
+            send: { sent.messages.append($0) },
+            server: { nil },
+            isConnected: { false },
+            timeout: .seconds(60))
+        defer { conn.invalidate() }
+
+        let started = ContinuousClock.now
+        await #expect(throws: SyncConnectionError.notConnected) {
+            try await conn.manifest(Self.request("playlist/1"))
+        }
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(sent.messages.isEmpty)
+    }
+
     @Test func fetchesSongsFromClementinesHTTPServer() async throws {
         let http = try await FakeHTTPServer(body: Data("song".utf8))
         defer { http.stop() }
@@ -208,6 +226,48 @@ struct SyncerTests {
         #expect(syncer.status == Syncer.Status())
         #expect(!clementine.received.contains { $0.type == .requestSyncManifest })
         session.disconnect()
+    }
+
+    @Test func disconnectingMidSyncAbortsRemainingRulesImmediatelyWithoutStalling() async throws {
+        let firstAsked = AsyncStream<Void>.makeStream()
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respond { message, client in
+            switch message.type {
+            case .connect:
+                for reply in FakeClementine.firstData + [SyncerTests.syncingInfo()] {
+                    try? await client.send(reply)
+                }
+            case .requestSyncManifest:
+                firstAsked.continuation.yield()
+                // Never answer so only statusObserver disconnection can wake the waiter.
+            default:
+                break
+            }
+        }
+
+        let store = try SyncStore(url: nil)
+        _ = try await store.addRule(
+            SyncRule(serverID: Self.server, sourceID: "playlist/1", title: "One", kind: .playlist, refreshPolicy: .onConnect))
+        _ = try await store.addRule(
+            SyncRule(serverID: Self.server, sourceID: "playlist/2", title: "Two", kind: .playlist, refreshPolicy: .onConnect))
+        _ = try await store.addRule(
+            SyncRule(serverID: Self.server, sourceID: "playlist/3", title: "Three", kind: .playlist, refreshPolicy: .onConnect))
+
+        let session = RemoteSession()
+        let syncer = Syncer(
+            session: session, store: store, folder: FileManager.default.temporaryDirectory,
+            timeout: .seconds(60))
+        session.connect(to: clementine.endpoint, authCode: 0)
+
+        for await _ in firstAsked.stream { break }
+        let started = ContinuousClock.now
+        session.disconnect()
+        await syncer.finish()
+        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(!syncer.status.running)
+        #expect(!syncer.status.unavailable)
+        #expect(clementine.received.filter { $0.type == .requestSyncManifest }.count == 1)
     }
 }
 

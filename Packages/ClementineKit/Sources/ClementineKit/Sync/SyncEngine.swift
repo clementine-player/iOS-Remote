@@ -81,11 +81,18 @@ public struct SyncEngine: Sendable {
                 results[rule.id] = try await sync(rule, over: connection)
             } catch is CancellationError {
                 throw CancellationError()
+            } catch SyncConnectionError.notConnected {
+                // Connection dropped or suspended: abort remaining rules instead of waiting on
+                // dead manifest requests or deleting tracks based on an incomplete sync.
+                throw CancellationError()
             } catch let error as URLError where error.code == .cancelled {
                 // URLSession throws URLError(.cancelled) rather than CancellationError when
                 // Syncer.stop() cancels an active transfer; normalize so removeUnwanted() is skipped.
                 throw CancellationError()
             } catch {
+                if Task.isCancelled {
+                    throw CancellationError()
+                }
                 results[rule.id] = .failed(error.localizedDescription)
             }
         }
