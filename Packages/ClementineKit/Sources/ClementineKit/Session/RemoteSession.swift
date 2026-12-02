@@ -490,9 +490,25 @@ public final class RemoteSession {
         send(Messages.removeSongs(songs.map(\.index), playlistID: playlistID))
     }
 
-    /// Removes every song from a playlist.
+    /// Clementine 1.4 added `UPDATE_PLAYLIST.clear_playlist`; 1.3 ignores it so callers fall back
+    /// to removing known indices.
+    static func supportsClearPlaylist(_ version: String) -> Bool {
+        guard let start = version.firstIndex(where: \.isNumber) else { return false }
+        let numbers = version[start...].prefix { $0.isNumber || $0 == "." }.split(separator: ".")
+        guard numbers.count >= 2, let major = Int(numbers[0]), let minor = Int(numbers[1]) else {
+            return false
+        }
+        return major > 1 || (major == 1 && minor >= 4)
+    }
+
+    /// Removes every song from a playlist. Uses `UPDATE_PLAYLIST.clear_playlist` on Clementine
+    /// 1.4+, falling back to `REMOVE_SONGS` of known indices on 1.3.
     public func clear(playlistID: Int32) {
-        remove(playlistSongs[playlistID] ?? [], from: playlistID)
+        if Self.supportsClearPlaylist(clementineVersion) {
+            send(Messages.clearPlaylist(playlistID))
+        } else {
+            remove(playlistSongs[playlistID] ?? [], from: playlistID)
+        }
         playlistSongs[playlistID] = []
     }
 

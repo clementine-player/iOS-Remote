@@ -397,11 +397,43 @@ struct ConnectionTests {
 
         session.add(songs: [FakeClementine.song], to: 1, action: .replace)
         try await clementine.waitUntil { $0.received.contains { $0.type == .insertUrls } }
+        let sent = clementine.received.filter { $0.type == .updatePlaylist || $0.type == .insertUrls }
+        #expect(sent.map(\.type) == [.updatePlaylist, .insertUrls])
+        #expect(sent.first?.requestUpdatePlaylist.playlistID == 1)
+        #expect(sent.first?.requestUpdatePlaylist.clearPlaylist_p == true)
+        #expect(sent.last?.requestInsertUrls.playNow == true)
+        #expect(session.playlistSongs[1] == [])
+    }
+
+    @Test func replacingFallsBackToRemoveSongsOnClementine13() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respond { message, client in
+            guard message.type == .connect else { return }
+            var replies = FakeClementine.firstData
+            replies[0] = RemoteMessage(.info) {
+                $0.responseClementineInfo.version = "1.3.1"
+                $0.responseClementineInfo.state = .playing
+            }
+            for reply in replies {
+                try? await client.send(reply)
+            }
+        }
+
+        let session = RemoteSession()
+        session.connect(to: clementine.endpoint, authCode: 0)
+        try await eventually { session.status == .connected }
+        await clementine.broadcast(RemoteMessage(.playlistSongs) {
+            $0.responsePlaylistSongs.requestedPlaylist.id = 1
+            $0.responsePlaylistSongs.songs = [FakeClementine.song]
+        })
+        try await eventually { session.playlistSongs[1]?.count == 1 }
+
+        session.add(songs: [FakeClementine.song], to: 1, action: .replace)
+        try await clementine.waitUntil { $0.received.contains { $0.type == .insertUrls } }
         let sent = clementine.received.filter { $0.type == .removeSongs || $0.type == .insertUrls }
         #expect(sent.map(\.type) == [.removeSongs, .insertUrls])
         #expect(sent.first?.requestRemoveSongs.playlistID == 1)
-        #expect(sent.last?.requestInsertUrls.playNow == true)
-        #expect(session.playlistSongs[1] == [])
     }
 
     @Test func anOlderClementineDoesntCreatePlaylists() async throws {
