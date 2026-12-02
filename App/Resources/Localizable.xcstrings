@@ -6247,6 +6247,9 @@
         }
       }
     },
+    "Clementine closed the connection." : {
+      "comment" : "Shortcut and widget error when Clementine rejects or closes a control command connection."
+    },
     "Clementine creates the playlist and shows it." : {
       "localizations" : {
         "cs" : {
@@ -6803,6 +6806,7 @@
       }
     },
     "Clementine only accepts connections from its local network." : {
+      "comment" : "Shortcut and widget error when Clementine refuses connections outside its local network.",
       "localizations" : {
         "cs" : {
           "stringUnit" : {
@@ -12489,6 +12493,7 @@
       }
     },
     "Enter the auth code shown in Clementine's Network Remote settings." : {
+      "comment" : "Shortcut and widget error when Clementine rejects the saved auth code.",
       "localizations" : {
         "el" : {
           "stringUnit" : {
