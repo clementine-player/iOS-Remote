@@ -173,6 +173,15 @@ public final class Renderer {
         }
     }
 
+    /// Pauses playback locally without unloading the current track or tearing down the renderer,
+    /// so switching playback back to Clementine can resume on a subsequent `renderPlay`.
+    public func pauseLocally() {
+        guard item != nil else { return }
+        isPlaying = false
+        playback.pause()
+        playbackStateChanged()
+    }
+
     private func clear() {
         item = nil
         next = nil
@@ -252,9 +261,11 @@ public final class Renderer {
         switch playback.state {
         case .idle: return .loading
         case .buffering: return isPlaying ? .buffering : .paused
+
         // AVPlayer.timeControlStatus transitions asynchronously after pause(); report .paused
         // immediately once isPlaying clears so Clementine doesn't bounce back to playing.
         case .playing: return isPlaying ? .playing : .paused
+
         // Includes playback paused by iOS, such as for a call, which Clementine then shows.
         case .paused: return .paused
         }

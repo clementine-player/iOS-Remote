@@ -324,4 +324,22 @@ struct RendererTests {
         renderer.playbackSeeked()
         #expect(sent.statuses.last?.positionMs == 95_200)
     }
+
+    @Test func pauseLocallyKeepsItemLoadedAndResumesOnRenderPlay() {
+        renderer.handle(Self.load(Self.item(5)))
+        playback.state = .playing
+        sent.messages = []
+
+        renderer.pauseLocally()
+        #expect(renderer.item?.itemID == 5)
+        #expect(playback.calls.last == .pause)
+        #expect(sent.statuses.last?.itemID == 5)
+        #expect(sent.statuses.last?.state == .paused)
+
+        // Switching back to Clementine streaming must resume the still-loaded item.
+        renderer.handle(RemoteMessage(.renderPlay))
+        #expect(playback.calls.last == .play)
+        #expect(sent.statuses.last?.itemID == 5)
+        #expect(sent.statuses.last?.state == .playing)
+    }
 }
