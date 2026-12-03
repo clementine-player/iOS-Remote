@@ -176,7 +176,15 @@
       }
     },
     "%@ free on this iPad" : {
-      "comment" : "Navigation subtitle showing free storage space on the iPad."
+      "comment" : "Navigation subtitle showing free storage space on the iPad.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ свободно на этом iPad"
+          }
+        }
+      }
     },
     "%@ free on this phone" : {
       "localizations" : {
@@ -6248,7 +6256,15 @@
       }
     },
     "Clementine closed the connection." : {
-      "comment" : "Shortcut and widget error when Clementine rejects or closes a control command connection."
+      "comment" : "Shortcut and widget error when Clementine rejects or closes a control command connection.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine закрыл соединение."
+          }
+        }
+      }
     },
     "Clementine creates the playlist and shows it." : {
       "localizations" : {
@@ -7424,10 +7440,26 @@
       }
     },
     "Configure this in Clementine on your computer." : {
-      "comment" : "Fallback status under a kept rule when Clementine needs setup without providing a custom message."
+      "comment" : "Fallback status under a kept rule when Clementine needs setup without providing a custom message.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройте это в Clementine на вашем компьютере."
+          }
+        }
+      }
     },
     "Configure this service in Clementine on your computer." : {
-      "comment" : "Fallback message when an internet service needs setup in Clementine without custom instructions."
+      "comment" : "Fallback message when an internet service needs setup in Clementine without custom instructions.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройте эту службу в Clementine на вашем компьютере."
+          }
+        }
+      }
     },
     "Connect" : {
       "localizations" : {
@@ -18385,7 +18417,15 @@
       }
     },
     "Play on this iPad" : {
-      "comment" : "A button in the dialog when connecting fails on iPad: play the music saved on the iPad instead of connecting."
+      "comment" : "A button in the dialog when connecting fails on iPad: play the music saved on the iPad instead of connecting.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Играть на этом iPad"
+          }
+        }
+      }
     },
     "Play on this phone" : {
       "comment" : "A button in the dialog when connecting fails, and a shortcut on the app's icon: play the music saved on the phone instead of connecting.",
@@ -23217,7 +23257,15 @@
       }
     },
     "Show a button to love songs." : {
-      "comment" : "Settings toggle subtitle under Last.fm."
+      "comment" : "Settings toggle subtitle under Last.fm.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показывать кнопку добавления песен в избранное."
+          }
+        }
+      }
     },
     "Show buttons to love and ban songs." : {
       "extractionState" : "stale",
