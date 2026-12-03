@@ -15,7 +15,7 @@ workflows:
         - 'actions/download-artifact@v8.0.2'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.0'
-        - 'ruby/setup-ruby@v1.342.0'
+        - 'ruby/setup-ruby@v1.345.0'
     '.github/workflows/screenshots.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
@@ -23,7 +23,7 @@ workflows:
         - 'actions/checkout@v7.0.1'
         - 'actions/upload-artifact@v7.0.2'
         - 'astral-sh/setup-uv@v10.4.0'
-        - 'ruby/setup-ruby@v1.342.0'
+        - 'ruby/setup-ruby@v1.345.0'
     '.github/workflows/translations.yml':
         - 'actions/checkout@v7.0.1'
         - 'astral-sh/setup-uv@v10.4.0'
@@ -51,8 +51,8 @@ dependencies:
         commit: 'sha1-1db35dd8eee11c5894872e0b383ae6c406cf738d'
         owner_id: 115962839
         repo_id: 846733598
-    'ruby/setup-ruby@v1.342.0':
-        ref: 'v1.342.0'
-        commit: 'sha1-f9c4492e86def3e644ab32a0ef185eda5b0c20d0'
+    'ruby/setup-ruby@v1.345.0':
+        ref: 'v1.345.0'
+        commit: 'sha1-145243922b4465b78e04dd66294782c7de45901f'
         owner_id: 210414
         repo_id: 231208785
