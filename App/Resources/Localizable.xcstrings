@@ -178,6 +178,12 @@
     "%@ free on this iPad" : {
       "comment" : "Navigation subtitle showing free storage space on the iPad.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vaba andmeruumi on selles iPad-is %@"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6258,6 +6264,12 @@
     "Clementine closed the connection." : {
       "comment" : "Shortcut and widget error when Clementine rejects or closes a control command connection.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine sulges ühenduse."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
