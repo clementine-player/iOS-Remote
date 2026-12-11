@@ -2472,6 +2472,24 @@
             }
           }
         },
+        "et" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lugu, %@"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld lugu, %@"
+                }
+              }
+            }
+          }
+        },
         "ru" : {
           "variations" : {
             "plural" : {
@@ -5324,6 +5342,12 @@
     "Can't reach your iPhone" : {
       "comment" : "On the Apple Watch, when it can't reach the iPhone the app is on.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinu iPhone pole leitav"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6149,6 +6173,12 @@
     "Clementine Remote quit unexpectedly" : {
       "comment" : "The title of the question asked when the app starts after it crashed. The same in the Android app.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine'i kaugjuhtimispult lõpetas ootamatult töö"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6675,6 +6705,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Δεν είναι δυνατή η επικοινωνία με το Clementine"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine pole leitav"
           }
         },
         "ru" : {
@@ -7454,6 +7490,12 @@
     "Configure this in Clementine on your computer." : {
       "comment" : "Fallback status under a kept rule when Clementine needs setup without providing a custom message.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seadista seda oma arvuti Clementine'is"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7465,6 +7507,12 @@
     "Configure this service in Clementine on your computer." : {
       "comment" : "Fallback message when an internet service needs setup in Clementine without custom instructions.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seadista seda teenust oma arvuti Clementine'is"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8532,6 +8580,12 @@
     "Copyright Sentry. Licensed under the MIT License." : {
       "comment" : "In Open-source software, under Sentry: the library that catches crashes for crash reports.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriõigused kuuluvad Sentry'le. Litsentseeritud MIT-i listsentsi alusel."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -8685,6 +8739,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Δεν ήταν δυνατή η ολοκλήρωση του συγχρονισμού. Θα γίνει νέα προσπάθεια όταν συνδεθείτε."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sünkroonimise lõpetamine ei õnnestunud. Ühenduse taastumisel proovitakse uuesti."
           }
         },
         "ru" : {
@@ -8876,6 +8936,12 @@
     "Couldn't reach Clementine on %@." : {
       "comment" : "On the Apple Watch, under \"Not connected\". The placeholder is Clementine's computer.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine'iga arvuti %@ pole leitav."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10147,6 +10213,12 @@
     "Don't send" : {
       "comment" : "Answers the question after the app crashed. The same in the Android app.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ära saada"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -12430,6 +12502,12 @@
             "value" : "Las descargas no están permitidas en esta red"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allalaadimine pole selles võrgus lubatud"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -13887,6 +13965,12 @@
             "value" : "Διατήρηση σε αυτό το τηλέφωνο"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Säilita siin telefonis"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14081,6 +14165,12 @@
             "value" : "Διατήρηση στο τηλέφωνο: %@"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„%@“ jääb siia telefoni alles"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -14096,6 +14186,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Διατήρηση ως έχει"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Säilita nagu on"
           }
         },
         "ru" : {
@@ -14119,6 +14215,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Διατηρούνται σε αυτό το τηλέφωνο"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Säilib siin telefonis"
           }
         },
         "ru" : {
@@ -16269,6 +16371,12 @@
             "value" : "Δεν υπάρχει πλέον στο Clementine"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enam ei leidu Clementine'ist"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16852,6 +16960,12 @@
     "Offer to send crash reports" : {
       "comment" : "A switch in Settings. The same in the Android app.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paku võimalust saata kokkujooksmise aruandmeid"
+          }
+        },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16892,6 +17006,12 @@
             "value" : "Στο τηλέφωνο"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonis"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -16909,6 +17029,12 @@
     "On this iPad" : {
       "comment" : "As \"On this phone\", on an iPad: music saved on the iPad, as opposed to Clementine on the computer.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selles iPad-is"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17179,6 +17305,12 @@
     "Open Clementine Remote on your iPhone." : {
       "comment" : "On the Apple Watch, under \"Not connected\", before the iPhone has answered.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ava Clementine'i kaugjuhtimispult oma iPhone'is."
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -17807,6 +17939,12 @@
     "Paused · %@" : {
       "comment" : "In Play from, under Clementine or On this phone: it's paused on the song the placeholder names.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peatatud · %@"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18276,6 +18414,12 @@
             "value" : "Αναπαραγωγή από"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esita asukohast"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18431,6 +18575,12 @@
     "Play on this iPad" : {
       "comment" : "A button in the dialog when connecting fails on iPad: play the music saved on the iPad instead of connecting.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esita selles iPad-is"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18446,6 +18596,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Αναπαραγωγή σε αυτό το τηλέφωνο"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esita selles telefonis"
           }
         },
         "ru" : {
@@ -18980,6 +19136,12 @@
     "Playing on this iPad" : {
       "comment" : "As \"Playing on this phone\", on an iPad.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esitamisel selles iPad-is"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -18995,6 +19157,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Αναπαραγωγή σε αυτό το τηλέφωνο"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esitamisel selles telefonis"
           }
         },
         "ru" : {
@@ -19020,6 +19188,12 @@
             "value" : "Αναπαραγωγή της μουσικής αυτού του τηλεφώνου"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esitan seda, mis leidub selles telefonis"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19037,6 +19211,12 @@
     "Playing · %@" : {
       "comment" : "In Play from, under Clementine or On this phone: it's playing the song the placeholder names.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esitamisel · %@"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -19838,6 +20018,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preparando…"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Valmista ndmeid ette…"
           }
         },
         "ru" : {
@@ -21123,6 +21309,12 @@
             "value" : "Αφαίρεση"
           }
         },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eemalda"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -21144,6 +21336,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Να αφαιρεθεί το %@; Τα τραγούδια του θα διαγραφούν από αυτό το τηλέφωνο, εκτός αν περιλαμβάνονται και σε άλλο στοιχείο που διατηρείτε."
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kas eemaldad „%@“ kaust? Selle lood kustutatakse antud telefonist, kui just midagi muud neid ei kasuta."
           }
         },
         "ru" : {
@@ -21367,6 +21565,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Αφαίρεση από αυτό το τηλέφωνο…"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eemalda sellest telefonist…"
           }
         },
         "ru" : {
@@ -23002,6 +23206,12 @@
     "Send report" : {
       "comment" : "Answers the question after the app crashed. The same in the Android app.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saada aruanne"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23271,6 +23481,12 @@
     "Show a button to love songs." : {
       "comment" : "Settings toggle subtitle under Last.fm.",
       "localizations" : {
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Näita nuppe, mis võimaldavad lugusid märkida meeldivaks"
+          }
+        },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
@@ -23527,6 +23743,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aleatorizar"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sega"
           }
         },
         "ru" : {
@@ -24278,6 +24500,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Listas inteligentes"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nutikad esitusloendid"
           }
         },
         "ru" : {
@@ -25411,6 +25639,24 @@
             }
           }
         },
+        "et" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Lõpetab ühendamise · %lld lugu"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Lõpetab ühendamise · %lld lugu"
+                }
+              }
+            }
+          }
+        },
         "ru" : {
           "variations" : {
             "plural" : {
@@ -25615,6 +25861,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sincronizar ahora"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sünkrooni kohe"
           }
         },
         "ru" : {
@@ -27736,6 +27988,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Αναμονή για το Clementine"
+          }
+        },
+        "et" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ootan Clementine'i järgi"
           }
         },
         "ru" : {
