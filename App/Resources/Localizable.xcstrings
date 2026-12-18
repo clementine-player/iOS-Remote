@@ -2644,6 +2644,9 @@
         }
       }
     },
+    "A different Clementine answered, so nothing was paired. Scan the code again, with this device on the same Wi-Fi as the computer showing it." : {
+      "comment" : "Pairing didn't work: a different Clementine answered than the one whose code was scanned."
+    },
     "About" : {
       "localizations" : {
         "ca" : {
@@ -6360,6 +6363,9 @@
         }
       }
     },
+    "Clementine didn't take that code. Check the words, or show a new code in its Network Remote settings: each code works once, for 10 minutes." : {
+      "comment" : "Pairing didn't work: the words or the code were wrong, or used already."
+    },
     "Clementine doesn't allow downloads. Turn them on in its Network Remote settings." : {
       "localizations" : {
         "ca" : {
@@ -7077,6 +7083,9 @@
           }
         }
       }
+    },
+    "Clementine refused to pair. Show a new code in its Network Remote settings, and try again." : {
+      "comment" : "Pairing didn't work: Clementine refused, as when its code has expired."
     },
     "Clementine stopped answering. Check that it's still running, then connect again." : {
       "localizations" : {
@@ -8761,6 +8770,9 @@
         }
       }
     },
+    "Couldn't pair" : {
+      "comment" : "Title of the message shown when pairing didn't work."
+    },
     "Couldn't reach Clementine" : {
       "localizations" : {
         "ca" : {
@@ -8932,6 +8944,9 @@
           }
         }
       }
+    },
+    "Couldn't reach Clementine at %@. Check that it's running, and that this device is on the same Wi-Fi." : {
+      "comment" : "Pairing didn't work: nothing answered. The placeholder is the address, such as 192.168.1.20."
     },
     "Couldn't reach Clementine on %@." : {
       "comment" : "On the Apple Watch, under \"Not connected\". The placeholder is Clementine's computer.",
@@ -12613,6 +12628,9 @@
           }
         }
       }
+    },
+    "Each box takes one word. Press space to go to the next box, or paste all eight words." : {
+      "comment" : "Under the boxes the pairing words are typed into."
     },
     "Enter the auth code shown in Clementine's Network Remote settings." : {
       "comment" : "Shortcut and widget error when Clementine rejects the saved auth code.",
@@ -17135,6 +17153,9 @@
         }
       }
     },
+    "Only do this if Clementine on %@ asked you to pair again." : {
+      "comment" : "Second paragraph of the same question. The placeholder is the computer's name or address."
+    },
     "Only on Wi-Fi" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -17787,6 +17808,24 @@
           }
         }
       }
+    },
+    "Pair" : {
+      "comment" : "Button: pair with Clementine."
+    },
+    "Pair with %@" : {
+      "comment" : "Title of the sheet where the pairing words are typed. The placeholder is the computer's name or address."
+    },
+    "Pair with %@ again" : {
+      "comment" : "Title of the sheet where the pairing words are typed, when this device was paired with that Clementine before. The placeholder is the computer's name or address."
+    },
+    "Pair with Clementine at %@?" : {
+      "comment" : "Title of the question asked after scanning Clementine's pairing code. The placeholder is the address, such as 192.168.1.20."
+    },
+    "Pairing code" : {
+      "comment" : "Heading over the eight boxes the pairing words are typed into."
+    },
+    "Pairing with Clementine" : {
+      "comment" : "Shown while pairing with Clementine."
     },
     "Pause" : {
       "localizations" : {
@@ -20132,6 +20171,9 @@
         }
       }
     },
+    "Quickest and safest: open your camera and scan the code in Clementine's Network Remote settings." : {
+      "comment" : "On the connect screen, beside a QR code icon: how to pair. Tapping it opens the camera."
+    },
     "Rate %@ stars" : {
       "localizations" : {
         "el" : {
@@ -22103,6 +22145,9 @@
         }
       }
     },
+    "Replace" : {
+      "comment" : "Button: pair again, replacing this device's pairing."
+    },
     "Replace existing files" : {
       "localizations" : {
         "ca" : {
@@ -22315,6 +22360,9 @@
         }
       }
     },
+    "Replace this device's pairing with %@?" : {
+      "comment" : "Title of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address."
+    },
     "Save a playlist's songs in a folder named after it." : {
       "localizations" : {
         "el" : {
@@ -22394,6 +22442,9 @@
           }
         }
       }
+    },
+    "Scan the code instead" : {
+      "comment" : "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code."
     },
     "Search" : {
       "localizations" : {
@@ -26504,6 +26555,12 @@
         }
       }
     },
+    "This device is already paired with %@. If you pair again from this code, the old pairing stops working." : {
+      "comment" : "Text of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address."
+    },
+    "This isn't a pairing code this version of the app can use. Scan the code in Clementine's Network Remote settings again." : {
+      "comment" : "Something that isn't a pairing code Clementine made was opened as one."
+    },
     "This phone doesn't have a local network address. Try turning off \"Use only local IP addresses\" in Clementine's settings." : {
       "localizations" : {
         "el" : {
@@ -27270,6 +27327,15 @@
           }
         }
       }
+    },
+    "Type the eight words shown in Clementine's Network Remote settings, under Pair a device." : {
+      "comment" : "Text of the sheet where the pairing words are typed."
+    },
+    "Type the words" : {
+      "comment" : "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows."
+    },
+    "Type the words shown in Clementine's Network Remote settings, or scan its code with your camera." : {
+      "comment" : "Text of the same sheet."
     },
     "Unknown" : {
       "localizations" : {
@@ -28144,6 +28210,9 @@
         }
       }
     },
+    "Word %lld" : {
+      "comment" : "For screen readers: one of the eight boxes the pairing words are typed into. The placeholder is its number, from 1 to 8."
+    },
     "Year" : {
       "localizations" : {
         "ca" : {
@@ -28309,6 +28378,9 @@
           }
         }
       }
+    },
+    "You scanned a pairing code. Pair only if it came from Clementine on your own computer." : {
+      "comment" : "Text of the question asked after scanning Clementine's pairing code."
     },
     "Your library isn't on this phone yet. Download it from Clementine to browse it here." : {
       "localizations" : {

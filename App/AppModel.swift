@@ -58,6 +58,17 @@ final class AppModel {
     /// Why connecting failed, to explain on the connect screen.
     var connectProblem: ConnectProblem?
 
+    /// A question or message about pairing, shown over the connect screen.
+    var pairingPrompt: PairingPrompt?
+
+    /// Whether pairing with a Clementine is under way.
+    private(set) var isPairing = false
+
+    /// The device secrets this phone holds, one per Clementine it paired with.
+    let pairingStore = PairingStore()
+
+    @ObservationIgnored private var pairingTask: Task<Void, Never>?
+
     /// Whether the app plays what's on this phone without Clementine, which it isn't connected to:
     /// chosen on the connect screen, or from the app's icon.
     var isWithoutClementine = false
@@ -464,6 +475,107 @@ final class AppModel {
         }
     }
 
+    /// A link the app was opened with: a pairing code scanned with the camera asks before pairing,
+    /// as anything can show a code. Only with testing features, until pairing is released.
+    func open(_ url: URL) {
+        guard TestingFeatures.enabled, url.scheme?.lowercased() == PairingLink.scheme else { return }
+        // Not connecting to the last Clementine while asking: this may be another.
+        stopAutoConnecting()
+        guard let link = PairingLink(url: url) else {
+            pairingPrompt = .failed(.badLink)
+            return
+        }
+        let replacing = pairingStore.pairing(for: link.serverID) != nil ? pairedName(link) : nil
+        pairingPrompt = .fromLink(link, replacing: replacing)
+    }
+
+    /// What to call the Clementine `link` is for, which this phone is paired with: its network
+    /// name if it was last connected to by that at one of the link's addresses, or else the first.
+    private func pairedName(_ link: PairingLink) -> String {
+        let name = settings.lastServerName
+        if !name.isEmpty, link.hosts.contains(settings.lastHost) {
+            return name
+        }
+        return link.hosts[0]
+    }
+
+    /// What to call the Clementine at `host`: its network name, if it was last connected to there,
+    /// or else the address.
+    func name(of host: String) -> String {
+        let name = settings.lastServerName
+        return !name.isEmpty && settings.lastHost == host ? name : host
+    }
+
+    /// Pairs by typing the words the Clementine at `host` shows.
+    func pairByWords(host: String) {
+        let host = host.trimmingCharacters(in: .whitespaces)
+        guard !host.isEmpty else { return }
+        stopAutoConnecting()
+        pairingPrompt = .words(Endpoint(host: host, port: settings.port), name: name(of: host), again: false)
+    }
+
+    /// Pairs over `code`, the words typed, with the Clementine at `endpoint`.
+    func pair(code: String, at endpoint: Endpoint) {
+        // Pairing again with the Clementine at that address replaces this phone's record there.
+        let replaces = pairingStore.pairing(at: endpoint)?.deviceID
+        pair(at: [endpoint.host], port: endpoint.port, psk: .pairing(canonicalCode: code), expectedServerID: nil,
+             replacesDeviceID: replaces)
+    }
+
+    /// Pairs with the Clementine whose code was scanned, as `link` says.
+    func pair(with link: PairingLink) {
+        let psk = Psk(identity: RemoteKeys.linkIdentity, key: RemoteKeys.linkKey(linkSecret: link.linkSecret))
+        pair(at: link.hosts, port: link.port, psk: psk, expectedServerID: link.serverID,
+             replacesDeviceID: pairingStore.pairing(for: link.serverID)?.deviceID)
+    }
+
+    /// Stops pairing: a handshake under way finishes, but what it says is ignored.
+    func cancelPairing() {
+        pairingTask?.cancel()
+        pairingTask = nil
+        isPairing = false
+    }
+
+    /// Pairs over `psk` with the Clementine at the first of `hosts` that takes it, and then connects
+    /// to it there.
+    private func pair(
+        at hosts: [String], port: UInt16, psk: Psk, expectedServerID: String?, replacesDeviceID: String?
+    ) {
+        guard !hosts.isEmpty else { return }
+        cancelPairing()
+        connectProblem = nil
+        isPairing = true
+        let clientName = UIDevice.current.name
+        pairingTask = Task { [weak self] in
+            let (host, result) = await PairingClient.pairAtFirst(hosts) { host in
+                await PairingClient.pair(
+                    endpoint: Endpoint(host: host, port: port), psk: psk, clientName: clientName,
+                    expectedServerID: expectedServerID, replacesDeviceID: replacesDeviceID)
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.isPairing = false
+            self.pairingTask = nil
+            self.paired(at: Endpoint(host: host, port: port), result: result)
+        }
+    }
+
+    private func paired(at endpoint: Endpoint, result: PairingResult) {
+        switch result {
+        case .paired(let pairing):
+            pairingStore.put(pairing)
+            pairingStore.rememberAddress(pairing.serverID, at: endpoint)
+            connect(host: endpoint.host, port: endpoint.port)
+        case .cantConnect:
+            pairingPrompt = .failed(.cantConnect(host: endpoint.host))
+        case .codeNotTaken:
+            pairingPrompt = .failed(.codeNotTaken)
+        case .refused:
+            pairingPrompt = .failed(.refused)
+        case .otherServer:
+            pairingPrompt = .failed(.otherServer)
+        }
+    }
+
     /// Keeps the connection only while the app is in front, or while Clementine plays here:
     /// Clementine sends the music over it.
     func scenePhaseChanged(to phase: ScenePhase) {
@@ -642,6 +754,33 @@ enum ConnectProblem: Equatable, Identifiable {
     case tooManyWrongAuthCodes(retryAfter: Duration?)
 
     var id: String { String(describing: self) }
+}
+
+/// A question or message about pairing, shown over the connect screen.
+enum PairingPrompt: Equatable, Identifiable {
+    /// A pairing code was scanned: pair with the Clementine it's from? With `replacing`, the name
+    /// of that Clementine, this phone is paired with it already, and pairing again replaces that.
+    case fromLink(PairingLink, replacing: String?)
+    /// Pair with the Clementine `name` at the endpoint by typing the words it shows; `again` when
+    /// this phone was paired with it before.
+    case words(Endpoint, name: String, again: Bool)
+    case failed(PairingFailure)
+
+    var id: String { String(describing: self) }
+}
+
+/// Why pairing didn't work.
+enum PairingFailure: Equatable {
+    /// Nothing answered at `host`.
+    case cantConnect(host: String)
+    /// The words or the code were wrong, or used already.
+    case codeNotTaken
+    /// Clementine refused, as when its code has expired.
+    case refused
+    /// A different Clementine answered than the one whose code was scanned.
+    case otherServer
+    /// What was opened as a pairing code isn't one this app can use.
+    case badLink
 }
 
 /// What the player shows and controls: Clementine, or the songs kept on this phone.

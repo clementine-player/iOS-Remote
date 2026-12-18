@@ -162,6 +162,14 @@ struct ConnectView: View {
         } message: { problem in
             Text(problemMessage(problem))
         }
+        .sheet(isPresented: wordsPresented) {
+            if case .words(let endpoint, let name, let again)? = model.pairingPrompt {
+                PairByWordsSheet(name: name, again: again) { code in
+                    model.pairingPrompt = nil
+                    model.pair(code: code, at: endpoint)
+                }
+            }
+        }
         .onChange(of: model.connectProblem) { _, problem in
             // Clear any previously entered code so re-prompting doesn't prefill a rejected one.
             if problem == .authCode {
@@ -217,6 +225,10 @@ struct ConnectView: View {
                 .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
             }
 
+            if TestingFeatures.enabled {
+                ScanHint()
+            }
+
             VStack(alignment: .leading, spacing: Metrics.space2) {
                 SectionTitle("Or enter its address")
                 HStack(spacing: Metrics.space3) {
@@ -249,14 +261,31 @@ struct ConnectView: View {
                         host = suggestion
                     }
                 }
+                if TestingFeatures.enabled {
+                    Button(String(
+                        localized: "Type the words",
+                        comment: "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows.")) {
+                        isHostFocused = false
+                        model.pairByWords(host: host)
+                    }
+                    .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || connecting || model.isPairing)
+                    .accessibilityIdentifier("typeWords")
+                }
                 if connecting {
                     Connecting(status: session.status) {
                         model.stopAutoConnecting()
                         model.session.disconnect()
                     }
+                } else if model.isPairing {
+                    PairingProgress(cancel: model.cancelPairing)
                 }
             }
             .padding(.horizontal, Metrics.space2)
+            .alert(pairingAlertTitle, isPresented: pairingAlertPresented, presenting: model.pairingPrompt) { prompt in
+                pairingAlertButtons(prompt)
+            } message: { prompt in
+                Text(pairingAlertMessage(prompt))
+            }
 
             if model.songsOnPhone > 0 {
                 VStack(alignment: .leading, spacing: Metrics.space1) {
@@ -326,6 +355,104 @@ struct ConnectView: View {
             if !presented {
                 model.connectProblem = nil
             }
+        }
+    }
+
+    private var wordsPresented: Binding<Bool> {
+        Binding {
+            if case .words? = model.pairingPrompt { true } else { false }
+        } set: { presented in
+            if !presented, case .words? = model.pairingPrompt {
+                model.pairingPrompt = nil
+            }
+        }
+    }
+
+    /// Pairing prompts other than the word entry, which is a sheet.
+    private var pairingAlertPresented: Binding<Bool> {
+        Binding {
+            switch model.pairingPrompt {
+            case nil, .words?: false
+            default: true
+            }
+        } set: { presented in
+            if !presented, !wordsPresented.wrappedValue {
+                model.pairingPrompt = nil
+            }
+        }
+    }
+
+    private var pairingAlertTitle: String {
+        switch model.pairingPrompt {
+        case .fromLink(let link, nil)?:
+            String(
+                localized: "Pair with Clementine at \(link.hosts[0])?",
+                comment: "Title of the question asked after scanning Clementine's pairing code. The placeholder is the address, such as 192.168.1.20.")
+        case .fromLink(_, let replacing?)?:
+            String(
+                localized: "Replace this device's pairing with \(replacing)?",
+                comment: "Title of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address.")
+        case .failed?, .words?, nil:
+            String(localized: "Couldn't pair", comment: "Title of the message shown when pairing didn't work.")
+        }
+    }
+
+    /// Asks before pairing from a scanned code; pairing again with a Clementine this phone is
+    /// paired with already asks more warily, with Cancel the default.
+    @ViewBuilder
+    private func pairingAlertButtons(_ prompt: PairingPrompt) -> some View {
+        switch prompt {
+        case .fromLink(let link, nil):
+            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Pair", comment: "Button: pair with Clementine.")) {
+                model.pair(with: link)
+            }
+        case .fromLink(let link, _):
+            Button("Cancel", role: .cancel) {}
+            Button(String(localized: "Replace", comment: "Button: pair again, replacing this device's pairing.")) {
+                model.pair(with: link)
+            }
+        default:
+            Button("OK") {}
+        }
+    }
+
+    private func pairingAlertMessage(_ prompt: PairingPrompt) -> String {
+        switch prompt {
+        case .fromLink(_, nil):
+            String(
+                localized: "You scanned a pairing code. Pair only if it came from Clementine on your own computer.",
+                comment: "Text of the question asked after scanning Clementine's pairing code.")
+        case .fromLink(_, let replacing?):
+            String(
+                localized: "This device is already paired with \(replacing). If you pair again from this code, the old pairing stops working.",
+                comment: "Text of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address.")
+                + "\n\n"
+                + String(
+                    localized: "Only do this if Clementine on \(replacing) asked you to pair again.",
+                    comment: "Second paragraph of the same question. The placeholder is the computer's name or address.")
+        case .failed(.cantConnect(let host)):
+            String(
+                localized: "Couldn't reach Clementine at \(host). Check that it's running, and that this device is on the same Wi-Fi.",
+                comment: "Pairing didn't work: nothing answered. The placeholder is the address, such as 192.168.1.20.")
+        case .failed(.codeNotTaken):
+            String(
+                localized: "Clementine didn't take that code. Check the words, or show a new code in its Network Remote settings: each code works once, for 10 minutes.",
+                comment: "Pairing didn't work: the words or the code were wrong, or used already.")
+        case .failed(.refused):
+            String(
+                localized: "Clementine refused to pair. Show a new code in its Network Remote settings, and try again.",
+                comment: "Pairing didn't work: Clementine refused, as when its code has expired.")
+        case .failed(.otherServer):
+            String(
+                localized: "A different Clementine answered, so nothing was paired. Scan the code again, with this device on the same Wi-Fi as the computer showing it.",
+                comment: "Pairing didn't work: a different Clementine answered than the one whose code was scanned.")
+        case .failed(.badLink):
+            String(
+                localized: "This isn't a pairing code this version of the app can use. Scan the code in Clementine's Network Remote settings again.",
+                comment: "Something that isn't a pairing code Clementine made was opened as one.")
+        case .words:
+            ""
         }
     }
 
@@ -564,6 +691,194 @@ private struct Suggestions: View {
                 }
             }
             .background(Palette.surfaceContainerHigh, in: .rect(cornerRadius: Metrics.shapeSmall))
+        }
+    }
+}
+
+/// How to pair: scan Clementine's code with the camera.
+private struct ScanHint: View {
+    var body: some View {
+        HStack(spacing: Metrics.space4) {
+            Image(systemName: "qrcode")
+                .font(.title2)
+                .foregroundStyle(Palette.onPrimaryContainer)
+                .accessibilityHidden(true)
+            Text(String(
+                localized: "Quickest and safest: open your camera and scan the code in Clementine's Network Remote settings.",
+                comment: "On the connect screen, beside a QR code icon: how to pair. Tapping it opens the camera."))
+                .textStyle(.bodyMedium)
+                .foregroundStyle(Palette.onPrimaryContainer)
+            Spacer(minLength: 0)
+        }
+        .padding(Metrics.space4)
+        .background(Palette.primaryContainer, in: .rect(cornerRadius: Metrics.shapeMedium))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("scanHint")
+    }
+}
+
+/// Pairing under way, which can be stopped.
+private struct PairingProgress: View {
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.space2) {
+            ProgressView()
+                .progressViewStyle(.linear)
+            HStack {
+                Text(String(localized: "Pairing with Clementine", comment: "Shown while pairing with Clementine."))
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurface)
+                Spacer()
+                Button("Cancel", action: cancel)
+            }
+        }
+        .padding(.top, Metrics.space2)
+        .accessibilityIdentifier("pairing")
+    }
+}
+
+/// Pairing by hand: eight numbered boxes for the eight words Clementine shows, each ticked once it
+/// holds one of them, with words to pick from for the box being typed in.
+private struct PairByWordsSheet: View {
+    let name: String
+    let again: Bool
+    let pair: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var entry = WordEntry()
+    @FocusState private var focused: Int?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
+                    Text(again
+                        ? String(
+                            localized: "Type the words shown in Clementine's Network Remote settings, or scan its code with your camera.",
+                            comment: "Text of the same sheet.")
+                        : String(
+                            localized: "Type the eight words shown in Clementine's Network Remote settings, under Pair a device.",
+                            comment: "Text of the sheet where the pairing words are typed."))
+                        .textStyle(.bodyMedium)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                    Text(String(localized: "Pairing code", comment: "Heading over the eight boxes the pairing words are typed into."))
+                        .textStyle(.labelLarge)
+                        .accessibilityAddTraits(.isHeader)
+                    // Two to a row, numbered across, as Clementine lists them.
+                    Grid(horizontalSpacing: Metrics.space3, verticalSpacing: Metrics.space2) {
+                        ForEach(0..<entry.slots.count / 2, id: \.self) { row in
+                            GridRow {
+                                box(row * 2)
+                                box(row * 2 + 1)
+                            }
+                        }
+                    }
+                    let suggestions = WordEntry.suggestions(for: entry.slots[entry.focus], in: WordEntry.sortedPairingWords)
+                    if !suggestions.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: Metrics.space2) {
+                                ForEach(suggestions, id: \.self) { word in
+                                    Button(word) { entry.picked(word, at: entry.focus) }
+                                        .buttonStyle(.bordered)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("pairingSuggestions")
+                    }
+                    Text(String(
+                        localized: "Each box takes one word. Press space to go to the next box, or paste all eight words.",
+                        comment: "Under the boxes the pairing words are typed into."))
+                        .textStyle(.labelMedium)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                    VStack(spacing: Metrics.space2) {
+                        Button {
+                            if let code = entry.code() {
+                                pair(code)
+                            }
+                        } label: {
+                            Text(String(localized: "Pair", comment: "Button: pair with Clementine."))
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .filledButtonTint()
+                        .controlSize(.large)
+                        .disabled(entry.code() == nil)
+                        .accessibilityIdentifier("pairWords")
+                        // Apple doesn't let an app open the camera to scan with, so this closes the
+                        // sheet, back to the connect screen's hint.
+                        Button(String(
+                            localized: "Scan the code instead",
+                            comment: "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code.")) {
+                            dismiss()
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(Metrics.space6)
+            }
+            .navigationTitle(again
+                ? String(
+                    localized: "Pair with \(name) again",
+                    comment: "Title of the sheet where the pairing words are typed, when this device was paired with that Clementine before. The placeholder is the computer's name or address.")
+                : String(
+                    localized: "Pair with \(name)",
+                    comment: "Title of the sheet where the pairing words are typed. The placeholder is the computer's name or address."))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .onAppear { focused = entry.focus }
+        .onChange(of: entry.focus) { _, focus in focused = focus }
+        .onChange(of: focused) { _, box in
+            if let box, box != entry.focus {
+                entry.focus = box
+            }
+        }
+    }
+
+    /// One word of the pairing code, numbered; ticked once it's one of the words codes are made of.
+    private func box(_ index: Int) -> some View {
+        let word = entry.slots[index]
+        let last = index == entry.slots.count - 1
+        return HStack(spacing: Metrics.space2) {
+            Text(verbatim: "\(index + 1)")
+                .textStyle(.bodyLarge)
+                .foregroundStyle(Palette.onSurfaceVariant)
+                .accessibilityHidden(true)
+            TextField(
+                String(
+                    localized: "Word \(index + 1)",
+                    comment: "For screen readers: one of the eight boxes the pairing words are typed into. The placeholder is its number, from 1 to 8."),
+                text: Binding { word } set: { entry.typed($0, at: index) },
+                prompt: Text(verbatim: ""))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.asciiCapable)
+                .submitLabel(last ? .go : .next)
+                .focused($focused, equals: index)
+                .onSubmit {
+                    if last, let code = entry.code() {
+                        pair(code)
+                    } else if !last {
+                        entry.focus = index + 1
+                    }
+                }
+                .accessibilityIdentifier("pairingWord\(index)")
+            if RemoteKeys.pairingWords.contains(word) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, Metrics.space3)
+        .frame(minHeight: 52)
+        .overlay {
+            RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(focused == index ? Palette.primary : Palette.outline, lineWidth: focused == index ? 2 : 1)
         }
     }
 }

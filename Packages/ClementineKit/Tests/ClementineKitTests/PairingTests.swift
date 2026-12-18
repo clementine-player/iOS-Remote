@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ClementineKit
 
@@ -193,6 +194,25 @@ struct PairingStoreTests {
         #expect(store.offersTLS("marvin"))
     }
 
+    @Test func remembersWhichServerAnsweredAtAnAddress() {
+        let store = PairingStore(storage: MemoryPairingStorage())
+        let zem = Endpoint(host: "192.168.1.20", port: 5500)
+        #expect(store.pairing(at: zem) == nil)
+        store.put(Pairing(serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0))
+        store.rememberAddress("zem", at: zem)
+        store.rememberAddress("zem", at: Endpoint(host: "Zem.local", port: 5500))
+        store.rememberAddress("marvin", at: Endpoint(host: "fd00::20", port: 5500))
+
+        #expect(store.pairing(at: zem)?.serverID == "zem")
+        #expect(store.serverID(at: Endpoint(host: "zem.LOCAL", port: 5500)) == "zem")
+        #expect(store.serverID(at: Endpoint(host: "fd00::20", port: 5500)) == "marvin")
+        // Another port is another Clementine, perhaps.
+        #expect(store.serverID(at: Endpoint(host: "192.168.1.20", port: 5501)) == nil)
+        // marvin answered there, but this phone holds no secret for it.
+        #expect(store.pairing(at: Endpoint(host: "fd00::20", port: 5500)) == nil)
+        #expect(store.serverIDs() == ["zem"])
+    }
+
     @Test func eachConnectionGetsAFreshIdentityForTheSameKey() {
         let pairing = Pairing(serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0)
         let first = pairing.newPsk()
@@ -273,6 +293,27 @@ struct PairingClientTests {
         #expect(result == .cantConnect)
     }
 
+    @Test func triesEachAddressUntilOneAnswers() async {
+        let tried = Mutex([String]())
+        let (host, result) = await PairingClient.pairAtFirst(["a", "b", "c"]) { host in
+            tried.withLock { $0.append(host) }
+            return host == "b" ? .refused : .cantConnect
+        }
+        #expect(tried.withLock { $0 } == ["a", "b"])
+        #expect(host == "b")
+        #expect(result == .refused)
+    }
+
+    @Test func aFailedHandshakeSaysMoreThanNothingAnswering() async {
+        let results: [String: PairingResult] = ["a": .cantConnect, "b": .codeNotTaken, "c": .cantConnect]
+        let first = await PairingClient.pairAtFirst(["a", "b", "c"]) { results[$0]! }
+        #expect(first.0 == "b")
+        #expect(first.1 == .codeNotTaken)
+        let second = await PairingClient.pairAtFirst(["a", "c"]) { results[$0]! }
+        #expect(second.0 == "a")
+        #expect(second.1 == .cantConnect)
+    }
+
     @Test func aRefusalIsReported() async throws {
         let refusal = RemoteMessage(.disconnect) { $0.responseDisconnect.reasonDisconnect = .pairingRefused }
         let (result, _) = try await pair(replying: refusal, expectedServerID: serverID)
@@ -284,5 +325,94 @@ struct PairingClientTests {
             endpoint: Endpoint(host: "127.0.0.1", port: 1), psk: .pairing(canonicalCode: "mango-dime"),
             clientName: "iPhone")
         #expect(result == .cantConnect)
+    }
+}
+
+/// Typing, pasting and picking the eight words of a pairing code.
+struct WordEntryTests {
+    let code = ["mango", "dime", "prong", "bok", "canal", "fig", "otter", "zest"]
+    var words: [String] { (code + ["candy", "cane", "canon", "cantor", "canvas"]).sorted() }
+
+    @Test func spaceGoesToTheNextBox() {
+        var entry = WordEntry()
+        entry.typed("mang", at: 0)
+        entry.typed("mango ", at: 0)
+        #expect(entry.slots[0] == "mango")
+        #expect(entry.focus == 1)
+    }
+
+    @Test func aSpaceInAnEmptyBoxStaysThere() {
+        var entry = WordEntry()
+        entry.typed(" ", at: 2)
+        #expect(entry.slots[2] == "")
+        #expect(entry.focus == 2)
+    }
+
+    @Test func keepsOnlyLettersLowerCased() {
+        var entry = WordEntry()
+        entry.typed("MANGO", at: 0)
+        #expect(entry.slots[0] == "mango")
+        #expect(entry.focus == 0)
+        // Letters other than ASCII ones aren't in any word, so they end one.
+        var other = WordEntry()
+        other.typed("mañgo", at: 0)
+        #expect(Array(other.slots.prefix(2)) == ["ma", "go"])
+    }
+
+    @Test func pastingTheWholeCodeFillsEveryBox() {
+        var entry = WordEntry()
+        entry.typed("Mango-dime-prong-bok\ncanal fig, otter zest", at: 3)
+        #expect(entry.slots == code)
+        #expect(entry.focus == 7)
+        #expect(entry.code(words: Set(words)) == code.joined(separator: "-"))
+    }
+
+    @Test func pastingPartOfTheCodeFillsTheBoxesFromThatOne() {
+        var entry = WordEntry()
+        entry.typed("mango dime ", at: 0)
+        entry.typed("prong bok canal", at: 2)
+        #expect(entry.slots == ["mango", "dime", "prong", "bok", "canal", "", "", ""])
+        #expect(entry.focus == 5)
+    }
+
+    @Test func pastingMoreThanFitsStopsAtTheLastBox() {
+        var entry = WordEntry()
+        entry.typed("otter zest mango", at: 6)
+        #expect(Array(entry.slots.suffix(2)) == ["otter", "zest"])
+        #expect(entry.focus == 7)
+    }
+
+    @Test func noCodeUntilEveryBoxHoldsAWord() {
+        var entry = WordEntry()
+        for (i, word) in code.dropLast().enumerated() {
+            entry.typed("\(word) ", at: i)
+        }
+        #expect(entry.code(words: Set(words)) == nil)
+        entry.typed("zesty", at: 7)
+        #expect(entry.code(words: Set(words)) == nil)
+        entry.typed("zest", at: 7)
+        #expect(entry.code(words: Set(words)) == code.joined(separator: "-"))
+    }
+
+    @Test func suggestsWordsStartingWithWhatsTyped() {
+        #expect(WordEntry.suggestions(for: "can", in: words) == ["canal", "candy", "cane", "canon"])
+        #expect(WordEntry.suggestions(for: "z", in: words) == ["zest"])
+        #expect(WordEntry.suggestions(for: "", in: words).isEmpty)
+    }
+
+    @Test func pickingASuggestionMovesOn() {
+        var entry = WordEntry()
+        entry.typed("can", at: 4)
+        entry.picked("canal", at: 4)
+        #expect(entry.slots[4] == "canal")
+        #expect(entry.focus == 5)
+        var last = WordEntry()
+        last.picked("zest", at: 7)
+        #expect(last.focus == 7)
+    }
+
+    @Test func theAppSuggestsFromClementinesWords() {
+        #expect(WordEntry.sortedPairingWords.count == RemoteKeys.pairingWords.count)
+        #expect(WordEntry.sortedPairingWords == WordEntry.sortedPairingWords.sorted())
     }
 }

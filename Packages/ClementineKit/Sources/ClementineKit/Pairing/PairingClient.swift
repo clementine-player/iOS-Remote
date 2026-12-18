@@ -41,6 +41,32 @@ public enum PairingClient {
             replacesDeviceID: replacesDeviceID)
     }
 
+    /// Pairs by `pair` at each of `hosts` in turn, as a pairing link lists them, until one answers:
+    /// a host that can't be reached, or that fails the handshake, may be an address the computer
+    /// no longer has, or another computer. Says where it stopped, and how that went; a failed
+    /// handshake comes before nothing answering, as more likely the reason.
+    public static func pairAtFirst(
+        _ hosts: [String], pair: @Sendable (String) async -> PairingResult
+    ) async -> (String, PairingResult) {
+        var failed: (String, PairingResult)?
+        for host in hosts {
+            let result = await pair(host)
+            switch result {
+            case .cantConnect:
+                if failed == nil {
+                    failed = (host, result)
+                }
+            case .codeNotTaken:
+                if failed?.1 != .codeNotTaken {
+                    failed = (host, result)
+                }
+            default:
+                return (host, result)
+            }
+        }
+        return failed ?? (hosts[0], .cantConnect)
+    }
+
     /// Pairs over `channel`, which is open. Apple's TLS can't say which key exchange it used, so
     /// the pairing records none.
     static func pair(

@@ -25,6 +25,8 @@ struct ClementineRemoteApp: App {
                 .environment(model.session)
                 .environment(crashReporting)
                 .tint(Palette.primary)
+                // Clementine's pairing QR code, scanned with the camera.
+                .onOpenURL { model.open($0) }
         }
     }
 }
