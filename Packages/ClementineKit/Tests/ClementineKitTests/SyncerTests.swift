@@ -150,6 +150,59 @@ struct SyncerTests {
         #expect(http.paths == ["/d/token/1"])
     }
 
+    @Test func fetchesOnlyFromTheConnectedClementine() {
+        let server = Endpoint(host: "192.168.1.20", port: 5500)
+        func resolve(_ path: String) -> String? {
+            ClementineSyncConnection.resolveOnServer(path, on: server)?.absoluteString
+        }
+
+        #expect(resolve("/d/t/1") == "http://192.168.1.20:5500/d/t/1")
+        #expect(resolve("http://192.168.1.20:5500/d/t/1") == "http://192.168.1.20:5500/d/t/1")
+        #expect(resolve("http://192.168.1.20:8080/d/t/1") == "http://192.168.1.20:8080/d/t/1")
+        // Another host or scheme, or a user name, isn't Clementine's computer.
+        #expect(resolve("http://192.168.1.21:5500/d/t/1") == nil)
+        #expect(resolve("http://clementine.example.org:5500/d/t/1") == nil)
+        #expect(resolve("https://192.168.1.20:5500/d/t/1") == nil)
+        #expect(resolve("file:///var/mobile/a.mp3") == nil)
+        #expect(resolve("http://me@192.168.1.20:5500/d/t/1") == nil)
+        // A path that names another host doesn't get past the check either.
+        #expect(resolve("//192.168.1.21:5500/d/t/1") == nil)
+        #expect(ClementineSyncConnection.resolveOnServer("/d/t/1", on: nil) == nil)
+    }
+
+    @Test func refusesAnotherHostsURLWithoutFetchingIt() async throws {
+        let http = try await FakeHTTPServer(body: Data("song".utf8))
+        defer { http.stop() }
+        // Clementine is somewhere else; the manifest points at this other server.
+        let connection = ClementineSyncConnection(
+            serverID: Self.server, manifests: SyncManifests(), send: { _ in },
+            server: { Endpoint(host: "192.0.2.1", port: 5500) })
+        defer { connection.invalidate() }
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let url = "http://127.0.0.1:\(http.port)/d/token/1"
+
+        await #expect(throws: SyncConnectionError.notOnServer(url)) {
+            try await connection.download(url, to: file)
+        }
+        #expect(http.paths.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    @Test func doesntFollowRedirects() async throws {
+        let http = try await FakeHTTPServer(status: 302, body: Data(), headers: "Location: /elsewhere\r\n")
+        defer { http.stop() }
+        let connection = ClementineSyncConnection(
+            serverID: Self.server, manifests: SyncManifests(), send: { _ in },
+            server: { Endpoint(host: "127.0.0.1", port: http.port) })
+        defer { connection.invalidate() }
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+
+        await #expect(throws: SyncConnectionError.status(302)) {
+            try await connection.download("/d/token/1", to: file)
+        }
+        #expect(http.paths == ["/d/token/1"])
+    }
+
     @Test func aRefusedSongFails() async throws {
         let http = try await FakeHTTPServer(status: 404, body: Data())
         defer { http.stop() }
@@ -372,7 +425,7 @@ final class FakeHTTPServer: Sendable {
     private let listener: NWListener
     private let requested = Mutex([String]())
 
-    init(status: Int = 200, body: Data) async throws {
+    init(status: Int = 200, body: Data, headers: String = "") async throws {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         listener = try NWListener(using: parameters)
@@ -387,7 +440,7 @@ final class FakeHTTPServer: Sendable {
                 let line = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ")
                 self?.requested.withLock { $0.append(line.count > 1 ? String(line[1]) : "") }
                 var response = Data(
-                    "HTTP/1.1 \(status) Status\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
+                    "HTTP/1.1 \(status) Status\r\n\(headers)Content-Length: \(body.count)\r\nConnection: close\r\n\r\n".utf8)
                 response.append(body)
                 connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
             }
