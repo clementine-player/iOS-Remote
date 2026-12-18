@@ -35,7 +35,7 @@ public enum DownloadFailure: Error, Sendable, Equatable {
         case .wrongAuthCode, .notAuthenticated: self = .wrongAuthCode
         case .notLocalNetwork: self = .notLocalNetwork
         case .tooManyWrongAuthCodes: self = .tooManyWrongAuthCodes(retryAfter: disconnect.retryAfter)
-        case .serverShutdown, nil: self = .connection
+        case .serverShutdown, .pairingRefused, .deviceForgotten, nil: self = .connection
         }
     }
 }

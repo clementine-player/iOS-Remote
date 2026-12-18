@@ -16,6 +16,7 @@ let package = Package(
         .target(
             name: "ClementineKit",
             dependencies: [.product(name: "SwiftProtobuf", package: "swift-protobuf")],
+            resources: [.copy("Pairing/pairingwords.txt")],
             linkerSettings: [.linkedLibrary("sqlite3")]
         ),
         // What the phone and the watch tell each other. Only Foundation, so the watch needn't

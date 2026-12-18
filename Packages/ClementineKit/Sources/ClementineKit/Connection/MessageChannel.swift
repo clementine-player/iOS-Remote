@@ -5,6 +5,8 @@ import Synchronization
 public enum ChannelError: Error, Sendable {
     /// Couldn't connect in time, or at all.
     case couldNotConnect
+    /// Connected, but the TLS handshake failed: Clementine didn't take the key.
+    case handshakeFailed
     /// iOS refused the local network permission, which connecting to this address needs.
     case localNetworkDenied
     /// The other side closed the connection, or it was cancelled.
@@ -24,13 +26,15 @@ public final class MessageChannel: Sendable {
     /// Whether its bytes count towards the app's [Traffic]: not for the Clementine end in tests.
     private let countsTraffic: Bool
 
-    public init(endpoint: Endpoint) {
+    /// A channel to `endpoint`, in the clear, or with `psk` over TLS 1.3.
+    public init(endpoint: Endpoint, psk: Psk? = nil) {
         self.endpoint = endpoint
         let port = NWEndpoint.Port(rawValue: endpoint.port) ?? NWEndpoint.Port(rawValue: RemoteProtocol.defaultPort)!
         let tcp = NWProtocolTCP.Options()
         tcp.noDelay = true
         tcp.connectionTimeout = 3
-        connection = NWConnection(host: NWEndpoint.Host(endpoint.host), port: port, using: NWParameters(tls: nil, tcp: tcp))
+        connection = NWConnection(
+            host: NWEndpoint.Host(endpoint.host), port: port, using: NWParameters(tls: psk?.tlsOptions(), tcp: tcp))
         countsTraffic = true
     }
 
@@ -90,12 +94,16 @@ public final class MessageChannel: Sendable {
                     switch state {
                     case .ready:
                         finish(.success(()))
-                    case .failed, .cancelled:
+                    case .failed(let error):
+                        finish(.failure(Self.isTLS(error) ? ChannelError.handshakeFailed : ChannelError.couldNotConnect))
+                    case .cancelled:
                         finish(.failure(ChannelError.couldNotConnect))
-                    case .waiting:
+                    case .waiting(let error):
                         // Refused or unreachable: Network would keep retrying.
                         let denied = connection.currentPath?.unsatisfiedReason == .localNetworkDenied
-                        finish(.failure(denied ? ChannelError.localNetworkDenied : ChannelError.couldNotConnect))
+                        finish(.failure(
+                            denied ? ChannelError.localNetworkDenied
+                                : Self.isTLS(error) ? ChannelError.handshakeFailed : ChannelError.couldNotConnect))
                     default:
                         break
                     }
@@ -216,6 +224,11 @@ public final class MessageChannel: Sendable {
                 connection.cancel()
             }
         }
+    }
+
+    private static func isTLS(_ error: NWError) -> Bool {
+        if case .tls = error { return true }
+        return false
     }
 
     // MediaHttpServer authorizes /s/, /d/, and /a/ requests by comparing peer IP against the

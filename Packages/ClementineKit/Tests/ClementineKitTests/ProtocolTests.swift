@@ -18,7 +18,7 @@ struct FramingTests {
         let length = try Framing.length(ofHeader: data.prefix(4))
         let decoded = try Framing.decode(data.dropFirst(4).prefix(length))
         #expect(decoded == message)
-        #expect(decoded.version == 23)
+        #expect(decoded.version == 24)
     }
 
     @Test func putsASmartPlaylistOnThePlaylist() throws {

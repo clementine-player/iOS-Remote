@@ -1,0 +1,171 @@
+import Foundation
+import Security
+import Synchronization
+
+/// What a phone holds for one Clementine it has paired with.
+public struct Pairing: Sendable, Equatable {
+    public let serverID: String
+    /// Names this phone's record in that Clementine.
+    public let deviceID: String
+    /// The device secret its keys are derived from.
+    public let secret: Data
+    /// The TLS key exchange group the secret came over, such as 0x11EC for X25519MLKEM768, or 0 if
+    /// it isn't known, as on iOS, which can't say.
+    public let deliveredOverGroup: Int
+
+    public init(serverID: String, deviceID: String, secret: Data, deliveredOverGroup: Int) {
+        self.serverID = serverID
+        self.deviceID = deviceID
+        self.secret = secret
+        self.deliveredOverGroup = deliveredOverGroup
+    }
+
+    /// The PSK for a new connection, with an identity of its own.
+    public func newPsk() -> Psk {
+        Psk(identity: RemoteKeys.newDeviceIdentity(secret: secret), key: RemoteKeys.devicePsk(secret: secret))
+    }
+}
+
+/// Where ``PairingStore`` keeps its items: the Keychain, or memory in tests.
+public protocol PairingStorage: Sendable {
+    func data(for account: String) -> Data?
+    func set(_ data: Data, for account: String)
+    func remove(_ account: String)
+    func accounts() -> [String]
+}
+
+/// The device secrets this phone holds, one per server id, and the servers it has seen offer
+/// encryption. Kept in the Keychain, readable after the first unlock so background sync can
+/// connect, and not tied to this device, so an encrypted backup restored to a new phone just
+/// works: see "Rules for clients" in Clementine's docs/remote-protocol.md. Never cleared because
+/// a handshake failed.
+public final class PairingStore: Sendable {
+    private static let pairedPrefix = "paired:"
+    private static let offersTLSPrefix = "offers_tls:"
+
+    private let storage: any PairingStorage
+
+    public init(storage: any PairingStorage = KeychainPairingStorage()) {
+        self.storage = storage
+    }
+
+    private struct Record: Codable {
+        var deviceID: String
+        var secret: String
+        var group: Int
+
+        enum CodingKeys: String, CodingKey {
+            case deviceID = "device_id"
+            case secret
+            case group
+        }
+    }
+
+    public func pairing(for serverID: String) -> Pairing? {
+        guard let data = storage.data(for: Self.pairedPrefix + serverID),
+              let record = try? JSONDecoder().decode(Record.self, from: data),
+              let secret = Base64URL.decode(record.secret), secret.count == RemoteKeys.keySize else { return nil }
+        return Pairing(serverID: serverID, deviceID: record.deviceID, secret: secret, deliveredOverGroup: record.group)
+    }
+
+    /// Stores `pairing`, replacing what this phone held for its server id.
+    public func put(_ pairing: Pairing) {
+        let record = Record(
+            deviceID: pairing.deviceID, secret: Base64URL.encode(pairing.secret), group: pairing.deliveredOverGroup)
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        storage.set(data, for: Self.pairedPrefix + pairing.serverID)
+        markOffersTLS(pairing.serverID)
+    }
+
+    /// Forgets the secret for `serverID`, as when that Clementine says this phone was removed.
+    public func forget(_ serverID: String) {
+        storage.remove(Self.pairedPrefix + serverID)
+    }
+
+    /// Notes that `serverID` offered encryption, after which this phone never uses the clear with it.
+    public func markOffersTLS(_ serverID: String) {
+        if !offersTLS(serverID) {
+            storage.set(Data([1]), for: Self.offersTLSPrefix + serverID)
+        }
+    }
+
+    public func offersTLS(_ serverID: String) -> Bool {
+        storage.data(for: Self.offersTLSPrefix + serverID) != nil
+    }
+
+    /// The server ids this phone holds a secret for.
+    public func serverIDs() -> [String] {
+        storage.accounts().filter { $0.hasPrefix(Self.pairedPrefix) }.map { String($0.dropFirst(Self.pairedPrefix.count)) }
+    }
+}
+
+/// Generic password items of one Keychain service, one per account.
+public struct KeychainPairingStorage: PairingStorage {
+    public static let defaultService = "org.clementine-player.remote.pairing"
+
+    private let service: String
+
+    public init(service: String = defaultService) {
+        self.service = service
+    }
+
+    private func query(_ account: String? = nil) -> [String: Any] {
+        var query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecUseDataProtectionKeychain as String: true,
+        ]
+        if let account {
+            query[kSecAttrAccount as String] = account
+        }
+        return query
+    }
+
+    public func data(for account: String) -> Data? {
+        var query = query(account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess else { return nil }
+        return result as? Data
+    }
+
+    public func set(_ data: Data, for account: String) {
+        let attributes: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+        ]
+        let status = SecItemUpdate(query(account) as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = query(account)
+            add.merge(attributes) { $1 }
+            SecItemAdd(add as CFDictionary, nil)
+        }
+    }
+
+    public func remove(_ account: String) {
+        SecItemDelete(query(account) as CFDictionary)
+    }
+
+    public func accounts() -> [String] {
+        var query = query()
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitAll
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+              let items = result as? [[String: Any]] else { return [] }
+        return items.compactMap { $0[kSecAttrAccount as String] as? String }
+    }
+}
+
+/// Items in memory, for tests and previews.
+public final class MemoryPairingStorage: PairingStorage {
+    private let items = Mutex<[String: Data]>([:])
+
+    public init() {}
+
+    public func data(for account: String) -> Data? { items.withLock { $0[account] } }
+    public func set(_ data: Data, for account: String) { items.withLock { $0[account] = data } }
+    public func remove(_ account: String) { _ = items.withLock { $0.removeValue(forKey: account) } }
+    public func accounts() -> [String] { items.withLock { Array($0.keys) } }
+}

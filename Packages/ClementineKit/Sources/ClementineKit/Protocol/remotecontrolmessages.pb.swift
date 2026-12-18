@@ -167,6 +167,15 @@ public nonisolated enum Pb_Remote_MsgType: Int, SwiftProtobuf.Enum, Swift.CaseIt
   case smartPlaylists = 410
   case smartPlaylistAddResult = 411
 
+  /// Pairing, behind SERVER_FEATURE_TLS_PSK. Only inside TLS: over a pairing
+  /// code it pairs, and over a device identity it re-keys. See
+  /// docs/remote-protocol.md.
+  /// Client -> server
+  case requestPair = 420
+
+  /// Server -> client
+  case paired = 430
+
   public init() {
     self = .unknown
   }
@@ -230,6 +239,17 @@ public nonisolated enum Pb_Remote_ReasonDisconnect: Int, SwiftProtobuf.Enum, Swi
   /// Older clients read this as Server_Shutdown.
   case tooManyWrongAuthCodes = 6
 
+  /// The client sent something other than REQUEST_PAIR over a pairing code or
+  /// link, or REQUEST_PAIR in the clear.
+  /// Older clients read this as Server_Shutdown.
+  case pairingRefused = 7
+
+  /// Someone removed this client from Clementine's paired phones. Only ever
+  /// sent inside TLS, over the removed client's own device identity, so the
+  /// client can trust it, forget its device secret and say it was removed.
+  /// Older clients read this as Server_Shutdown.
+  case deviceForgotten = 8
+
   public init() {
     self = .serverShutdown
   }
@@ -273,15 +293,22 @@ public nonisolated enum Pb_Remote_ServerFeature: Int, SwiftProtobuf.Enum, Swift.
   case enqueueNext = 3
 
   /// The server answers REQUEST_SYNC_SOURCES and REQUEST_SYNC_MANIFEST, and
-  /// serves the files they list.
+  /// serves the files they list. Only over TLS with a device identity: see
+  /// "Media sync needs a paired phone" in docs/remote-protocol.md.
   case sync = 4
 
-  /// The server applies plays sent with REPORT_PLAYS.
+  /// The server applies plays sent with REPORT_PLAYS. Only over TLS with a
+  /// device identity, as SERVER_FEATURE_SYNC.
   case playReports = 5
 
   /// The server answers REQUEST_SMART_PLAYLISTS and
   /// REQUEST_SMART_PLAYLIST_ADD.
   case smartPlaylists = 6
+
+  /// The server takes TLS 1.3 with a pre-shared key on its remote port, and
+  /// REQUEST_PAIR inside it. See docs/remote-protocol.md. Once a client has
+  /// seen it, it never talks to this server in the clear again.
+  case tlsPsk = 7
 
   public init() {
     self = .unspecified
@@ -656,6 +683,17 @@ public nonisolated enum Pb_Remote_PlayOutcome: Int, SwiftProtobuf.Enum, Swift.Ca
   case unspecified = 0
   case completed = 1
   case skipped = 2
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+public nonisolated enum Pb_Remote_ClientPlatform: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+  case android = 1
+  case ios = 2
 
   public init() {
     self = .unspecified
@@ -1314,6 +1352,8 @@ public nonisolated struct Pb_Remote_RequestConnect: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
+  /// Not needed, and ignored, over TLS with a device identity: the key
+  /// already says which client this is.
   public var authCode: Int32 {
     get {_authCode ?? 0}
     set {_authCode = newValue}
@@ -3739,6 +3779,101 @@ public nonisolated struct Pb_Remote_ResponseReportPlays: Sendable {
   fileprivate var _accepted: Int32? = nil
 }
 
+/// The first message over a pairing code or link.
+public nonisolated struct Pb_Remote_RequestPair: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// What Clementine calls the phone in its list of paired phones, such as the
+  /// device's name.
+  public var clientName: String {
+    get {_clientName ?? String()}
+    set {_clientName = newValue}
+  }
+  /// Returns true if `clientName` has been explicitly set.
+  public var hasClientName: Bool {self._clientName != nil}
+  /// Clears the value of `clientName`. Subsequent reads from it will return its default value.
+  public mutating func clearClientName() {self._clientName = nil}
+
+  public var platform: Pb_Remote_ClientPlatform {
+    get {_platform ?? .unspecified}
+    set {_platform = newValue}
+  }
+  /// Returns true if `platform` has been explicitly set.
+  public var hasPlatform: Bool {self._platform != nil}
+  /// Clears the value of `platform`. Subsequent reads from it will return its default value.
+  public mutating func clearPlatform() {self._platform = nil}
+
+  /// Over a pairing code or link: the device id this phone held for the same
+  /// server id, if any, so that pairing again replaces its record rather than
+  /// adding a second one.
+  public var replacesDeviceID: String {
+    get {_replacesDeviceID ?? String()}
+    set {_replacesDeviceID = newValue}
+  }
+  /// Returns true if `replacesDeviceID` has been explicitly set.
+  public var hasReplacesDeviceID: Bool {self._replacesDeviceID != nil}
+  /// Clears the value of `replacesDeviceID`. Subsequent reads from it will return its default value.
+  public mutating func clearReplacesDeviceID() {self._replacesDeviceID = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _clientName: String? = nil
+  fileprivate var _platform: Pb_Remote_ClientPlatform? = nil
+  fileprivate var _replacesDeviceID: String? = nil
+}
+
+/// Answers REQUEST_PAIR. The client stores the secret, and connects with it
+/// from then on. The connection stays open, and the client goes on with CONNECT as
+/// usual.
+public nonisolated struct Pb_Remote_ResponsePaired: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Names this phone's record in Clementine: 22 characters of base64url.
+  public var deviceID: String {
+    get {_deviceID ?? String()}
+    set {_deviceID = newValue}
+  }
+  /// Returns true if `deviceID` has been explicitly set.
+  public var hasDeviceID: Bool {self._deviceID != nil}
+  /// Clears the value of `deviceID`. Subsequent reads from it will return its default value.
+  public mutating func clearDeviceID() {self._deviceID = nil}
+
+  /// 32 random bytes, which the phone's PSK identity and device PSK are
+  /// derived from. A re-key gives a new one for the same device_id.
+  public var deviceSecret: Data {
+    get {_deviceSecret ?? Data()}
+    set {_deviceSecret = newValue}
+  }
+  /// Returns true if `deviceSecret` has been explicitly set.
+  public var hasDeviceSecret: Bool {self._deviceSecret != nil}
+  /// Clears the value of `deviceSecret`. Subsequent reads from it will return its default value.
+  public mutating func clearDeviceSecret() {self._deviceSecret = nil}
+
+  /// The same as ResponseClementineInfo.server_id.
+  public var serverID: String {
+    get {_serverID ?? String()}
+    set {_serverID = newValue}
+  }
+  /// Returns true if `serverID` has been explicitly set.
+  public var hasServerID: Bool {self._serverID != nil}
+  /// Clears the value of `serverID`. Subsequent reads from it will return its default value.
+  public mutating func clearServerID() {self._serverID = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _deviceID: String? = nil
+  fileprivate var _deviceSecret: Data? = nil
+  fileprivate var _serverID: String? = nil
+}
+
 /// The message itself
 public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -3746,7 +3881,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // methods supported on all messages.
 
   public var version: Int32 {
-    get {_storage._version ?? 23}
+    get {_storage._version ?? 24}
     set {_uniqueStorage()._version = newValue}
   }
   /// Returns true if `version` has been explicitly set.
@@ -4298,6 +4433,24 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   /// Clears the value of `responseSmartPlaylists`. Subsequent reads from it will return its default value.
   public mutating func clearResponseSmartPlaylists() {_uniqueStorage()._responseSmartPlaylists = nil}
 
+  public var requestPair: Pb_Remote_RequestPair {
+    get {_storage._requestPair ?? Pb_Remote_RequestPair()}
+    set {_uniqueStorage()._requestPair = newValue}
+  }
+  /// Returns true if `requestPair` has been explicitly set.
+  public var hasRequestPair: Bool {_storage._requestPair != nil}
+  /// Clears the value of `requestPair`. Subsequent reads from it will return its default value.
+  public mutating func clearRequestPair() {_uniqueStorage()._requestPair = nil}
+
+  public var responsePaired: Pb_Remote_ResponsePaired {
+    get {_storage._responsePaired ?? Pb_Remote_ResponsePaired()}
+    set {_uniqueStorage()._responsePaired = newValue}
+  }
+  /// Returns true if `responsePaired` has been explicitly set.
+  public var hasResponsePaired: Bool {_storage._responsePaired != nil}
+  /// Clears the value of `responsePaired`. Subsequent reads from it will return its default value.
+  public mutating func clearResponsePaired() {_uniqueStorage()._responsePaired = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4310,7 +4463,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
 fileprivate nonisolated let _protobuf_package = "pb.remote"
 
 nonisolated extension Pb_Remote_MsgType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{2}\u{8}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{2}\u{8}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{2}\u{8}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{2}\u{8}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0")
 }
 
 nonisolated extension Pb_Remote_EngineState: SwiftProtobuf._ProtoNameProviding {
@@ -4326,7 +4479,7 @@ nonisolated extension Pb_Remote_ShuffleMode: SwiftProtobuf._ProtoNameProviding {
 }
 
 nonisolated extension Pb_Remote_ReasonDisconnect: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}Server_Shutdown\0\u{1}Wrong_Auth_Code\0\u{1}Not_Authenticated\0\u{1}Download_Forbidden\0\u{1}Not_Local_Network\0\u{1}Too_Many_Wrong_Auth_Codes\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}Server_Shutdown\0\u{1}Wrong_Auth_Code\0\u{1}Not_Authenticated\0\u{1}Download_Forbidden\0\u{1}Not_Local_Network\0\u{1}Too_Many_Wrong_Auth_Codes\0\u{1}Pairing_Refused\0\u{1}Device_Forgotten\0")
 }
 
 nonisolated extension Pb_Remote_DownloadItem: SwiftProtobuf._ProtoNameProviding {
@@ -4338,7 +4491,7 @@ nonisolated extension Pb_Remote_GlobalSearchStatus: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension Pb_Remote_ServerFeature: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0")
 }
 
 nonisolated extension Pb_Remote_RendererFeature: SwiftProtobuf._ProtoNameProviding {
@@ -4419,6 +4572,10 @@ nonisolated extension Pb_Remote_SyncManifestState: SwiftProtobuf._ProtoNameProvi
 
 nonisolated extension Pb_Remote_PlayOutcome: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PLAY_OUTCOME_UNSPECIFIED\0\u{1}PLAY_OUTCOME_COMPLETED\0\u{1}PLAY_OUTCOME_SKIPPED\0")
+}
+
+nonisolated extension Pb_Remote_ClientPlatform: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CLIENT_PLATFORM_UNSPECIFIED\0\u{1}CLIENT_PLATFORM_ANDROID\0\u{1}CLIENT_PLATFORM_IOS\0")
 }
 
 nonisolated extension Pb_Remote_SongMetadata: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
@@ -7766,9 +7923,97 @@ nonisolated extension Pb_Remote_ResponseReportPlays: SwiftProtobuf.Message, Swif
   }
 }
 
+nonisolated extension Pb_Remote_RequestPair: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestPair"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_name\0\u{1}platform\0\u{3}replaces_device_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._clientName) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self._platform) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._replacesDeviceID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._clientName {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._platform {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._replacesDeviceID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_RequestPair, rhs: Pb_Remote_RequestPair) -> Bool {
+    if lhs._clientName != rhs._clientName {return false}
+    if lhs._platform != rhs._platform {return false}
+    if lhs._replacesDeviceID != rhs._replacesDeviceID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_ResponsePaired: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResponsePaired"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}device_id\0\u{3}device_secret\0\u{3}server_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._deviceID) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self._deviceSecret) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._serverID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._deviceID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._deviceSecret {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._serverID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_ResponsePaired, rhs: Pb_Remote_ResponsePaired) -> Bool {
+    if lhs._deviceID != rhs._deviceID {return false}
+    if lhs._deviceSecret != rhs._deviceSecret {return false}
+    if lhs._serverID != rhs._serverID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Message"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0")
 
   fileprivate class _StorageClass {
     var _version: Int32? = nil
@@ -7832,6 +8077,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
     var _responseSmartPlaylistAdd: Pb_Remote_ResponseSmartPlaylistAdd? = nil
     var _requestSmartPlaylists: Pb_Remote_RequestSmartPlaylists? = nil
     var _responseSmartPlaylists: Pb_Remote_ResponseSmartPlaylists? = nil
+    var _requestPair: Pb_Remote_RequestPair? = nil
+    var _responsePaired: Pb_Remote_ResponsePaired? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -7903,6 +8150,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       _responseSmartPlaylistAdd = source._responseSmartPlaylistAdd
       _requestSmartPlaylists = source._requestSmartPlaylists
       _responseSmartPlaylists = source._responseSmartPlaylists
+      _requestPair = source._requestPair
+      _responsePaired = source._responsePaired
     }
   }
 
@@ -7982,6 +8231,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         case 81: try { try decoder.decodeSingularMessageField(value: &_storage._responseSmartPlaylistAdd) }()
         case 82: try { try decoder.decodeSingularMessageField(value: &_storage._requestSmartPlaylists) }()
         case 83: try { try decoder.decodeSingularMessageField(value: &_storage._responseSmartPlaylists) }()
+        case 84: try { try decoder.decodeSingularMessageField(value: &_storage._requestPair) }()
+        case 85: try { try decoder.decodeSingularMessageField(value: &_storage._responsePaired) }()
         default: break
         }
       }
@@ -8177,6 +8428,12 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._responseSmartPlaylists {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 83)
       } }()
+      try { if let v = _storage._requestPair {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 84)
+      } }()
+      try { if let v = _storage._responsePaired {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 85)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8247,6 +8504,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._responseSmartPlaylistAdd != rhs_storage._responseSmartPlaylistAdd {return false}
         if _storage._requestSmartPlaylists != rhs_storage._requestSmartPlaylists {return false}
         if _storage._responseSmartPlaylists != rhs_storage._responseSmartPlaylists {return false}
+        if _storage._requestPair != rhs_storage._requestPair {return false}
+        if _storage._responsePaired != rhs_storage._responsePaired {return false}
         return true
       }
       if !storagesAreEqual {return false}

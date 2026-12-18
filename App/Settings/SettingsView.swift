@@ -333,6 +333,15 @@ struct AboutView: View {
                                 .foregroundStyle(Palette.onSurfaceVariant)
                         }
                         Section {
+                            Text(verbatim: "EFF short wordlist")
+                                .textStyle(.bodyLarge)
+                            Text(
+                                "The words in pairing codes are the Electronic Frontier Foundation's short wordlist 1, without \"yo-yo\". Licensed under the Creative Commons Attribution 3.0 United States License.",
+                                comment: "In Open-source software, under EFF short wordlist: the list of English words that codes for pairing a phone with Clementine are made of.")
+                                .textStyle(.bodyMedium)
+                                .foregroundStyle(Palette.onSurfaceVariant)
+                        }
+                        Section {
                             Text("Clementine's remote control protocol")
                                 .textStyle(.bodyLarge)
                             Text("Copyright David Sansome and Andreas Muttscheller. Licensed under the Apache License, Version 2.0.")
