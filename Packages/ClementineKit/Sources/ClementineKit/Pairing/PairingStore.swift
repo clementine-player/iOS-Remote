@@ -42,6 +42,7 @@ public protocol PairingStorage: Sendable {
 public final class PairingStore: Sendable {
     private static let pairedPrefix = "paired:"
     private static let offersTLSPrefix = "offers_tls:"
+    private static let addressPrefix = "address:"
 
     private let storage: any PairingStorage
 
@@ -91,6 +92,28 @@ public final class PairingStore: Sendable {
 
     public func offersTLS(_ serverID: String) -> Bool {
         storage.data(for: Self.offersTLSPrefix + serverID) != nil
+    }
+
+    /// Notes that `serverID` answered at `endpoint`, as after pairing there, so that a connection to
+    /// that address knows which secret to prove.
+    public func rememberAddress(_ serverID: String, at endpoint: Endpoint) {
+        storage.set(Data(serverID.utf8), for: Self.addressKey(endpoint))
+    }
+
+    /// The server id last seen at `endpoint`, if any.
+    public func serverID(at endpoint: Endpoint) -> String? {
+        storage.data(for: Self.addressKey(endpoint)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+
+    /// The pairing for the Clementine last seen at `endpoint`, if this phone holds one.
+    public func pairing(at endpoint: Endpoint) -> Pairing? {
+        serverID(at: endpoint).flatMap(pairing(for:))
+    }
+
+    /// Host names are case-insensitive; an IPv6 address has colons, so the port goes first.
+    private static func addressKey(_ endpoint: Endpoint) -> String {
+        let host = endpoint.host.trimmingCharacters(in: .whitespaces).lowercased()
+        return "\(addressPrefix)\(endpoint.port)/\(host)"
     }
 
     /// The server ids this phone holds a secret for.

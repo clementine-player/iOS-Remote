@@ -72,6 +72,12 @@ targets:
         CFBundleDisplayName: Clementine Remote
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Clementine's pairing QR code opens the app with a clementine-remote://pair link. Only
+        # builds with testing features act on it, until pairing is released.
+        CFBundleURLTypes:
+          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).pairing
+            CFBundleURLSchemes:
+              - clementine-remote
         AppGroup: $(APP_GROUP)
         SentryDSN: $(SENTRY_DSN)
         UILaunchScreen:
