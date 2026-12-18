@@ -3557,7 +3557,8 @@ public nonisolated struct Pb_Remote_SyncItem: Sendable {
   /// Clears the value of `delivery`. Subsequent reads from it will return its default value.
   public mutating func clearDelivery() {self._delivery = nil}
 
-  /// Unset for songs without a cover.
+  /// Unset for songs without a cover, and for songs whose cover is in their
+  /// own file, which the client reads from there.
   public var art: Pb_Remote_SyncArt {
     get {_art ?? Pb_Remote_SyncArt()}
     set {_art = newValue}
@@ -3744,10 +3745,8 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
-  /// The app keeps 21, the version of the Clementine releases it supports:
-  /// it turns away servers older than its own version.
   public var version: Int32 {
-    get {_storage._version ?? 21}
+    get {_storage._version ?? 23}
     set {_uniqueStorage()._version = newValue}
   }
   /// Returns true if `version` has been explicitly set.

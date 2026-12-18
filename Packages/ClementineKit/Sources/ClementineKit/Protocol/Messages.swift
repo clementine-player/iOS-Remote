@@ -18,7 +18,7 @@ public typealias DownloadItem = Pb_Remote_DownloadItem
 
 public enum RemoteProtocol {
     /// The protocol version the app speaks, which it puts on what it sends.
-    public static let version: Int32 = 21
+    public static let version: Int32 = 23
 
     /// The oldest protocol version the app talks to: Clementine 1.3's. Fixed, not [version], which
     /// goes up when the app takes a newer Clementine's protocol. A newer Clementine's version says
