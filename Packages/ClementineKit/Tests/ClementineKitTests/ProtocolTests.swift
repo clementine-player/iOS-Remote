@@ -51,9 +51,9 @@ struct FramingTests {
         }
     }
 
-    @Test func refusesAnOlderClementine() throws {
+    @Test func refusesAClementineOlderThan13() throws {
         var old = RemoteMessage(.info)
-        old.version = 20
+        old.version = RemoteProtocol.oldestServerVersion - 1
         #expect(throws: ProtocolError.oldProtocol) {
             try Framing.decode(try old.serializedData())
         }
@@ -62,6 +62,16 @@ struct FramingTests {
         #expect(throws: ProtocolError.oldProtocol) {
             try Framing.decode(try unversioned.serializedData())
         }
+    }
+
+    /// Clementine 1.3 and 1.4 send 21, and newer ones more. The app's own version goes up when it
+    /// takes a newer Clementine's protocol, and that mustn't turn released ones away.
+    @Test(arguments: [Int32(21), 23, 24, 1000])
+    func acceptsEveryClementineSince13(version: Int32) throws {
+        #expect(RemoteProtocol.oldestServerVersion == 21)
+        var message = RemoteMessage(.info)
+        message.version = version
+        #expect(try Framing.decode(try message.serializedData()).version == version)
     }
 
     @Test func refusesGarbage() {
