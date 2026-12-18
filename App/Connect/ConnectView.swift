@@ -392,6 +392,14 @@ struct ConnectView: View {
             String(
                 localized: "Replace this device's pairing with \(replacing)?",
                 comment: "Title of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address.")
+        case .identityChanged(_, let name)?:
+            String(
+                localized: "\(name)'s identity has changed",
+                comment: "Title of the message shown when what answered at a paired Clementine's address couldn't prove it's that Clementine. The placeholder is the computer's name or address.")
+        case .removed(_, let name)?:
+            String(
+                localized: "Removed from \(name)",
+                comment: "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address.")
         case .failed?, .words?, nil:
             String(localized: "Couldn't pair", comment: "Title of the message shown when pairing didn't work.")
         }
@@ -412,9 +420,25 @@ struct ConnectView: View {
             Button(String(localized: "Replace", comment: "Button: pair again, replacing this device's pairing.")) {
                 model.pair(with: link)
             }
+        case .identityChanged(let endpoint, let name):
+            // Not pairing again is the safer answer here, so it's the default.
+            Button(notNow, role: .cancel) {}
+            Button(pairAgain) { model.pairAgain(at: endpoint, name: name) }
+        case .removed(let endpoint, let name):
+            Button(notNow, role: .cancel) {}
+            Button(pairAgain) { model.pairAgain(at: endpoint, name: name) }
+                .keyboardShortcut(.defaultAction)
         default:
             Button("OK") {}
         }
+    }
+
+    private var notNow: String {
+        String(localized: "Not now", comment: "Button: close the message without pairing again.")
+    }
+
+    private var pairAgain: String {
+        String(localized: "Pair again", comment: "Button: pair this device with Clementine again.")
     }
 
     private func pairingAlertMessage(_ prompt: PairingPrompt) -> String {
@@ -451,6 +475,14 @@ struct ConnectView: View {
             String(
                 localized: "This isn't a pairing code this version of the app can use. Scan the code in Clementine's Network Remote settings again.",
                 comment: "Something that isn't a pairing code Clementine made was opened as one.")
+        case .identityChanged(_, let name):
+            String(
+                localized: "This isn't the \(name) this device paired with. If you reinstalled Clementine on \(name), pair again.",
+                comment: "Text of the same message. The placeholder is the computer's name or address.")
+        case .removed(_, let name):
+            String(
+                localized: "This device was removed from \(name)'s paired devices. To use \(name) from this device again, pair it again.",
+                comment: "Text of the same message. The placeholder is the computer's name or address.")
         case .words:
             ""
         }

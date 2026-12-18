@@ -23,6 +23,9 @@ public actor ClementineConnection {
         case requested
         /// Couldn't connect at all.
         case couldNotConnect
+        /// What answered at a paired Clementine's address failed the TLS handshake: it couldn't
+        /// prove it's that Clementine, as after reinstalling it, or if it's something else.
+        case identityChanged
         /// iOS refused the local network permission, which connecting to this address needs.
         case localNetworkDenied
         /// Clementine closed the connection, for this reason if it gave one.
@@ -128,6 +131,9 @@ public actor ClementineConnection {
         } catch ChannelError.localNetworkDenied {
             finish(.localNetworkDenied)
             return
+        } catch ChannelError.handshakeFailed {
+            finish(.identityChanged)
+            return
         } catch is CancellationError {
             finish(.requested)
             return
@@ -209,7 +215,7 @@ public actor ClementineConnection {
 
     private func open(sendPlaylistSongs: Bool) async throws -> MessageChannel {
         try Task.checkCancellation()
-        let channel = MessageChannel(endpoint: endpoint)
+        let channel = MessageChannel(endpoint: endpoint, psk: PairedConnections.psk(for: endpoint))
         do {
             try await channel.open(timeout: configuration.connectTimeout)
             try await channel.send(Messages.connect(
