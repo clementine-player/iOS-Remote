@@ -366,6 +366,9 @@
         }
       }
     },
+    "%@'s identity has changed" : {
+      "comment" : "Title of the message shown when what answered at a paired Clementine's address couldn't prove it's that Clementine. The placeholder is the computer's name or address."
+    },
     "%lld albums" : {
       "localizations" : {
         "cs" : {
@@ -16849,6 +16852,9 @@
         }
       }
     },
+    "Not now" : {
+      "comment" : "Button: close the message without pairing again."
+    },
     "Not showing up? Check that its network remote is turned on, or enter its address below." : {
       "localizations" : {
         "el" : {
@@ -17811,6 +17817,9 @@
     },
     "Pair" : {
       "comment" : "Button: pair with Clementine."
+    },
+    "Pair again" : {
+      "comment" : "Button: pair this device with Clementine again."
     },
     "Pair with %@" : {
       "comment" : "Title of the sheet where the pairing words are typed. The placeholder is the computer's name or address."
@@ -21628,6 +21637,9 @@
           }
         }
       }
+    },
+    "Removed from %@" : {
+      "comment" : "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address."
     },
     "Repeat album" : {
       "localizations" : {
@@ -26558,8 +26570,30 @@
     "This device is already paired with %@. If you pair again from this code, the old pairing stops working." : {
       "comment" : "Text of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address."
     },
+    "This device was removed from %@'s paired devices. To use %@ from this device again, pair it again." : {
+      "comment" : "Text of the same message. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This device was removed from %1$@'s paired devices. To use %2$@ from this device again, pair it again."
+          }
+        }
+      }
+    },
     "This isn't a pairing code this version of the app can use. Scan the code in Clementine's Network Remote settings again." : {
       "comment" : "Something that isn't a pairing code Clementine made was opened as one."
+    },
+    "This isn't the %@ this device paired with. If you reinstalled Clementine on %@, pair again." : {
+      "comment" : "Text of the same message. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "This isn't the %1$@ this device paired with. If you reinstalled Clementine on %2$@, pair again."
+          }
+        }
+      }
     },
     "This phone doesn't have a local network address. Try turning off \"Use only local IP addresses\" in Clementine's settings." : {
       "localizations" : {

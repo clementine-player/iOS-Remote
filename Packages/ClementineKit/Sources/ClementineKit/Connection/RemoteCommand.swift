@@ -8,7 +8,7 @@ public enum RemoteCommandError: Error, Sendable, Equatable {
 /// widget, which run without the app's connection.
 public enum RemoteCommand {
     public static func send(_ message: RemoteMessage, to endpoint: Endpoint, authCode: Int32) async throws {
-        let channel = MessageChannel(endpoint: endpoint)
+        let channel = MessageChannel(endpoint: endpoint, psk: PairedConnections.psk(for: endpoint))
         defer { channel.cancel() }
         try await channel.open()
         try await channel.send(Messages.connect(authCode: authCode, sendPlaylistSongs: false, downloader: false))

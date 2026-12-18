@@ -139,7 +139,7 @@ public struct SongDownloader: Sendable {
     }
 
     private func download(_ status: inout DownloadStatus, _ update: @Sendable (DownloadStatus) -> Void) async -> DownloadFailure? {
-        let channel = MessageChannel(endpoint: endpoint)
+        let channel = MessageChannel(endpoint: endpoint, psk: PairedConnections.psk(for: endpoint))
         do {
             try await channel.open()
             try await channel.send(Messages.connect(authCode: authCode, sendPlaylistSongs: false, downloader: true))

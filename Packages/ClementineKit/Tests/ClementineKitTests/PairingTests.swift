@@ -416,3 +416,25 @@ struct WordEntryTests {
         #expect(WordEntry.sortedPairingWords == WordEntry.sortedPairingWords.sorted())
     }
 }
+
+/// Connections to a paired Clementine go inside TLS, with a new identity each time.
+struct PairedConnectionsTests {
+    @Test func aPairedAddressGetsAKeyAndOthersGoInTheClear() {
+        let store = PairingStore(storage: MemoryPairingStorage())
+        // An address no other test connects to, as this changes what every connection looks up.
+        let zem = Endpoint(host: "192.0.2.20", port: 5500)
+        store.put(Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: bytes(from: 0, count: 32),
+            deliveredOverGroup: 0))
+        store.rememberAddress("zem", at: zem)
+        PairedConnections.use(store)
+        defer { PairedConnections.use(PairingStore()) }
+
+        let first = PairedConnections.psk(for: zem)
+        let second = PairedConnections.psk(for: zem)
+        #expect(first != nil)
+        #expect(first?.key == second?.key)
+        #expect(first?.identity != second?.identity)
+        #expect(PairedConnections.psk(for: Endpoint(host: "192.0.2.21", port: 5500)) == nil)
+    }
+}

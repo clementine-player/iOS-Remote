@@ -214,7 +214,7 @@ public actor LibraryStore {
         try? FileManager.default.removeItem(at: partial)
         defer { try? FileManager.default.removeItem(at: partial) }
 
-        let channel = MessageChannel(endpoint: endpoint)
+        let channel = MessageChannel(endpoint: endpoint, psk: PairedConnections.psk(for: endpoint))
         do {
             try await channel.open()
             try await channel.send(Messages.connect(authCode: authCode, sendPlaylistSongs: false, downloader: true))

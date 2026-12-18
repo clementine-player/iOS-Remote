@@ -456,6 +456,14 @@ final class AppModel {
             connectProblem = .authCode
         case .disconnected(.notLocalNetwork):
             connectProblem = .notLocalNetwork
+        case .disconnected(.deviceForgotten):
+            deviceForgotten()
+        case .identityChanged:
+            // Said calmly, offering to pair again. Nothing is forgotten, and the clear is never
+            // tried instead.
+            if let endpoint = session.endpoint {
+                pairingPrompt = .identityChanged(endpoint, name: session.hostName)
+            }
         case .tooManyWrongAuthCodes(let retryAfter):
             connectProblem = .tooManyWrongAuthCodes(retryAfter: retryAfter)
         case .oldProtocol:
@@ -504,6 +512,19 @@ final class AppModel {
     func name(of host: String) -> String {
         let name = settings.lastServerName
         return !name.isEmpty && settings.lastHost == host ? name : host
+    }
+
+    /// Clementine says it removed this phone from its paired devices. Only believed over this
+    /// phone's own pairing, which only that Clementine can answer: then the secret is forgotten.
+    private func deviceForgotten() {
+        guard let endpoint = session.endpoint, let pairing = pairingStore.pairing(at: endpoint) else { return }
+        pairingStore.forget(pairing.serverID)
+        pairingPrompt = .removed(endpoint, name: session.hostName)
+    }
+
+    /// Pairs again with the Clementine `name` at `endpoint`, by its words or its code.
+    func pairAgain(at endpoint: Endpoint, name: String) {
+        pairingPrompt = .words(endpoint, name: name, again: true)
     }
 
     /// Pairs by typing the words the Clementine at `host` shows.
@@ -765,6 +786,11 @@ enum PairingPrompt: Equatable, Identifiable {
     /// this phone was paired with it before.
     case words(Endpoint, name: String, again: Bool)
     case failed(PairingFailure)
+    /// What answered at the endpoint as the paired Clementine `name` couldn't prove it's that
+    /// Clementine, as after reinstalling it, or if it's something else pretending.
+    case identityChanged(Endpoint, name: String)
+    /// The Clementine `name` at the endpoint says this phone was removed from its paired devices.
+    case removed(Endpoint, name: String)
 
     var id: String { String(describing: self) }
 }
