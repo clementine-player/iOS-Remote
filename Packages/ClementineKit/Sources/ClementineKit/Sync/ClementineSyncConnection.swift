@@ -84,6 +84,8 @@ public enum SyncConnectionError: Error, Equatable, LocalizedError {
     case rangeMismatch
     /// Clementine's HTTP server answered with this status.
     case status(Int)
+    /// The manifest pointed somewhere other than the computer Clementine is on.
+    case notOnServer(String)
 
     public var errorDescription: String? {
         switch self {
@@ -91,6 +93,7 @@ public enum SyncConnectionError: Error, Equatable, LocalizedError {
         case .notConnected: "Not connected"
         case .rangeMismatch: "Clementine sent an unexpected Content-Range"
         case .status(let code): "Clementine answered \(code)"
+        case .notOnServer(let url): "Not a download from the connected Clementine: \(url)"
         }
     }
 }
@@ -265,6 +268,16 @@ private final class DownloadDelegate: NSObject, URLSessionDataDelegate, @uncheck
         }
     }
 
+    // A redirect could send the download anywhere, so only Clementine's own answer counts: the
+    // redirect itself completes the task, and its status fails the download.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
+    }
+
     private static func saveETag(_ etag: String, to url: URL) {
         if etag.isEmpty {
             try? FileManager.default.removeItem(at: url)
@@ -334,11 +347,30 @@ public struct ClementineSyncConnection: SyncConnection {
         try await manifests.ask(request, isConnected: isConnected, send: send, timeout: timeout)
     }
 
+    /// Where to fetch [path] from: the computer Clementine is on, or nowhere. Sync only ever
+    /// downloads from the Clementine it's connected to, so an absolute URL counts only when it is
+    /// http on that same host. Another port there reaches nothing the connection itself couldn't,
+    /// so it's allowed. Another host, another scheme or a user name is refused rather than fetched.
+    @MainActor
+    static func resolveOnServer(_ path: String, on server: Endpoint?) -> URL? {
+        guard let url = Renderer.resolve(path, on: server),
+              let base = Renderer.resolve("/", on: server),
+              url.scheme?.lowercased() == "http",
+              url.user == nil, url.password == nil,
+              let host = url.host(percentEncoded: false)?.lowercased(),
+              host == base.host(percentEncoded: false)?.lowercased()
+        else { return nil }
+        return url
+    }
+
     public func download(_ path: String, to file: URL) async throws {
         let server = server
-        guard let url = await MainActor.run(body: { Renderer.resolve(path, on: server()) }) else {
-            throw SyncConnectionError.notConnected
+        let resolved = await MainActor.run { () -> (connected: Bool, url: URL?) in
+            let endpoint = server()
+            return (endpoint != nil, Self.resolveOnServer(path, on: endpoint))
         }
+        guard resolved.connected else { throw SyncConnectionError.notConnected }
+        guard let url = resolved.url else { throw SyncConnectionError.notOnServer(path) }
         let etagURL = file.appendingPathExtension("etag")
         do {
             try await downloadOnce(url: url, to: file, etagURL: etagURL, allowResume: true)
