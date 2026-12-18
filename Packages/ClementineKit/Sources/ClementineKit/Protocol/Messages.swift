@@ -17,8 +17,13 @@ public typealias DisconnectReason = Pb_Remote_ReasonDisconnect
 public typealias DownloadItem = Pb_Remote_DownloadItem
 
 public enum RemoteProtocol {
-    /// The protocol version the app speaks. Clementine older than this is refused.
+    /// The protocol version the app speaks, which it puts on what it sends.
     public static let version: Int32 = 21
+
+    /// The oldest protocol version the app talks to: Clementine 1.3's. Fixed, not [version], which
+    /// goes up when the app takes a newer Clementine's protocol. A newer Clementine's version says
+    /// nothing about what it can do: that's in the features of its info message.
+    public static let oldestServerVersion: Int32 = 21
 
     /// Clementine's port unless it's been changed.
     public static let defaultPort: UInt16 = 5500
@@ -32,7 +37,7 @@ public enum ProtocolError: Error, Equatable, Sendable {
     case invalidLength
     /// The message couldn't be parsed.
     case invalidData
-    /// Clementine speaks an older version of the protocol.
+    /// Clementine is older than 1.3.
     case oldProtocol
 }
 
@@ -64,7 +69,7 @@ public enum Framing {
         return Int(length)
     }
 
-    /// Parses a message's body, refusing one from an older Clementine.
+    /// Parses a message's body, refusing one from a Clementine older than 1.3.
     public static func decode(_ body: Data) throws(ProtocolError) -> RemoteMessage {
         let message: RemoteMessage
         do {
@@ -72,7 +77,7 @@ public enum Framing {
         } catch {
             throw .invalidData
         }
-        guard message.hasVersion, message.version >= RemoteProtocol.version else {
+        guard message.hasVersion, message.version >= RemoteProtocol.oldestServerVersion else {
             throw .oldProtocol
         }
         return message
