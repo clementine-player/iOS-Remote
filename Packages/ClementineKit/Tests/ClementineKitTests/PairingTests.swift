@@ -463,7 +463,8 @@ struct PairedConnectionsTests {
 
     /// A Clementine this phone is paired with answers in the clear, at an address the phone didn't
     /// know it at. The phone uses nothing it said and connects again inside TLS, which this
-    /// Clementine, having no key, fails.
+    /// Clementine, having no key, drops during the handshake: a reset before any TLS record, which
+    /// the phone reports as can't connect.
     @Test func aPairedClementineAnsweringInTheClearIsReachedInsideTls() async throws {
         let store = storeWithZem()
         PairedConnections.use(store)
@@ -496,7 +497,7 @@ struct PairedConnectionsTests {
             }
         }
         #expect(messages == 0)
-        #expect(reason == .identityChanged)
+        #expect(reason == .couldNotConnect)
         #expect(store.serverID(at: clementine.endpoint) == "zem")
     }
 
