@@ -9,13 +9,19 @@ final class FakeClementine: Sendable {
     typealias Responder = @Sendable (RemoteMessage, MessageChannel) async -> Void
 
     private let listener: NWListener
+    /// The key it takes over TLS, as a paired Clementine does: in the clear without one.
+    private let psk: Psk?
     private let queue = DispatchQueue(label: "fake-clementine")
-    private let state = Mutex((received: [RemoteMessage](), clients: [MessageChannel](), responder: Responder?.none))
+    private let state = Mutex((
+        received: [RemoteMessage](), clients: [MessageChannel](), responder: Responder?.none,
+        failedHandshakes: 0))
 
     /// Listens on a free port of 127.0.0.1, the address [endpoint] gives, rather than on any
     /// address, which may be IPv6: with the tests running in parallel, a download test's
-    /// connection to 127.0.0.1 was once refused.
-    init() async throws {
+    /// connection to 127.0.0.1 was once refused. With [psk], clients have to connect inside TLS
+    /// with that key.
+    init(psk: Psk? = nil) async throws {
+        self.psk = psk
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
         listener = try NWListener(using: parameters)
@@ -40,6 +46,11 @@ final class FakeClementine: Sendable {
 
     var clientCount: Int {
         state.withLock { $0.clients.count }
+    }
+
+    /// How many clients' TLS handshakes failed.
+    var failedHandshakes: Int {
+        state.withLock { $0.failedHandshakes }
     }
 
     /// Answers each message a client sends with [responder].
@@ -93,10 +104,18 @@ final class FakeClementine: Sendable {
     }
 
     private func accept(_ connection: NWConnection) {
-        let client = MessageChannel(accepted: connection)
+        let client = MessageChannel(accepted: connection, psk: psk)
         state.withLock { $0.clients.append(client) }
         Task {
             defer { client.cancel() }
+            if psk != nil {
+                do {
+                    try await client.acceptHandshake()
+                } catch {
+                    state.withLock { $0.failedHandshakes += 1 }
+                    return
+                }
+            }
             while let message = try? await client.receive() {
                 let responder = state.withLock { state in
                     state.received.append(message)
