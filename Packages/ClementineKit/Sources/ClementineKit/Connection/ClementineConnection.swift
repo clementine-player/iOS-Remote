@@ -161,6 +161,32 @@ public actor ClementineConnection {
                     finish(Self.closeReason(message.responseDisconnect))
                     return
                 }
+                if message.type == .info, !channel.isEncrypted,
+                   PairedConnections.pairedButInTheClear(
+                       serverID: message.responseClementineInfo.serverID, at: endpoint) {
+                    // A Clementine this phone is paired with, at an address it wasn't known at:
+                    // nothing it said in the clear is used, and the connection is made again
+                    // inside TLS.
+                    retire(channel)
+                    do {
+                        channel = try await open(sendPlaylistSongs: sendPlaylistSongs)
+                    } catch ChannelError.handshakeFailed {
+                        finish(.identityChanged)
+                        return
+                    } catch is CancellationError {
+                        finish(.requested)
+                        return
+                    } catch {
+                        finish(.couldNotConnect)
+                        return
+                    }
+                    guard !closed else {
+                        channel.cancel()
+                        return
+                    }
+                    use(channel)
+                    continue
+                }
                 if message.type != .keepAlive {
                     eventsContinuation.yield(.message(message))
                 }
