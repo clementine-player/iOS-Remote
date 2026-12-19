@@ -14,6 +14,30 @@ public enum PairedConnections {
         return store.withLock { $0 }.pairing(at: endpoint)?.newPsk()
     }
 
+    /// Server ids being re-keyed now, so that reconnecting doesn't start a second one.
+    private static let rekeying = Mutex<Set<String>>([])
+
+    /// Called once `channel` has opened to `endpoint`. If it reached a paired Clementine over a
+    /// stronger key exchange group than this phone's secret for it came over, asks for a new secret in the background, on a connection of its own, so that this one carries on
+    /// undisturbed.
+    static func opened(_ channel: MessageChannel, to endpoint: Endpoint) {
+        guard TestingFeatures.enabled else { return }
+        let pairings = store.withLock { $0 }
+        guard let pairing = pairings.pairing(at: endpoint), pairing.shouldRekey(over: channel.tlsGroupCode),
+              rekeying.withLock({ $0.insert(pairing.serverID).inserted }) else { return }
+        Task.detached {
+            await rekey(pairing, at: endpoint, in: pairings)
+            rekeying.withLock { _ = $0.remove(pairing.serverID) }
+        }
+    }
+
+    /// Re-keys `pairing` with the Clementine at `endpoint`; whether a new secret was stored.
+    @discardableResult
+    static func rekey(_ pairing: Pairing, at endpoint: Endpoint, in pairings: PairingStore) async -> Bool {
+        guard let rekeyed = await PairingClient.rekey(pairing, at: endpoint) else { return false }
+        return pairings.putRekeyed(rekeyed, replacing: pairing)
+    }
+
     /// Whether a Clementine that answered in the clear at `endpoint`, calling itself `serverID`, is
     /// one this phone is paired with, as when its address changed. If so, the address is noted as
     /// its own, and the caller drops the connection and connects again, which then goes inside

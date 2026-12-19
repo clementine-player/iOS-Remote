@@ -244,6 +244,7 @@ public actor ClementineConnection {
         let channel = MessageChannel(endpoint: endpoint, psk: PairedConnections.psk(for: endpoint))
         do {
             try await channel.open(timeout: configuration.connectTimeout)
+            PairedConnections.opened(channel, to: endpoint)
             try await channel.send(Messages.connect(
                 authCode: authCode, sendPlaylistSongs: sendPlaylistSongs, downloader: false, renderer: renderer))
             return channel

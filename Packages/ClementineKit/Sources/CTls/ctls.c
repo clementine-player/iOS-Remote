@@ -22,7 +22,7 @@ struct ctls_session {
 // without AES instructions.
 static const char kCipherSuites[] = "TLS_CHACHA20_POLY1305_SHA256";
 // A key share for each, so a Clementine whose OpenSSL has no ML-KEM (before 3.5) needs no second
-// round trip.
+// round trip. Strongest first, as TlsGroups.byStrength in Swift ranks them for re-keying.
 static const char kGroups[] = "*X25519MLKEM768:*X25519";
 // TLS_CHACHA20_POLY1305_SHA256: the suite a key's session names, for its hash.
 static const unsigned char kKeySuite[] = {0x13, 0x03};
