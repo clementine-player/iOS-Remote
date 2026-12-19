@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Testing
 @testable import ClementineKit
 
@@ -71,11 +72,33 @@ struct TlsTests {
         }
     }
 
-    @Test func aClementineInTheClearFailsTheHandshake() async throws {
+    @Test func aClementineInTheClearCantBeConnectedTo() async throws {
+        // It reads the handshake as a message too long to take, and closes the connection
+        // without a word: that's no sign of another Clementine.
         let clementine = try await FakeClementine()
         defer { clementine.stop() }
 
         let channel = MessageChannel(endpoint: clementine.endpoint, psk: key)
+        defer { channel.cancel() }
+        await #expect(throws: ChannelError.couldNotConnect) {
+            try await channel.open()
+        }
+    }
+
+    @Test func pairingWithAClementineInTheClearCantConnect() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+
+        let result = await PairingClient.pair(
+            endpoint: clementine.endpoint, psk: .pairing(canonicalCode: "mango-dime"), clientName: "iPhone")
+        #expect(result == .cantConnect)
+    }
+
+    @Test func aReplyThatIsntTlsFailsTheHandshake() async throws {
+        let server = try await RawServer(reply: Data("HTTP/1.1 400 Bad Request\r\n\r\n".utf8))
+        defer { server.stop() }
+
+        let channel = MessageChannel(endpoint: server.endpoint, psk: key)
         defer { channel.cancel() }
         await #expect(throws: ChannelError.handshakeFailed) {
             try await channel.open()
@@ -100,5 +123,39 @@ struct TlsTests {
             endpoint: clementine.endpoint, psk: .pairing(canonicalCode: code), clientName: "iPhone")
         #expect(result == .paired(Pairing(
             serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0x11EC)))
+    }
+}
+
+/// Something other than Clementine on a local port: it sends [reply] to whatever connects, once
+/// it has heard from it, and closes the connection.
+private final class RawServer: Sendable {
+    private let listener: NWListener
+    private let queue = DispatchQueue(label: "raw-server")
+
+    init(reply: Data) async throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
+        listener = try NWListener(using: parameters)
+        let ready = AsyncStream<Void>.makeStream()
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.continuation.yield() }
+        }
+        listener.newConnectionHandler = { [queue] connection in
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { _, _, _, _ in
+                connection.send(content: reply, contentContext: .finalMessage, isComplete: true,
+                    completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.start(queue: queue)
+        for await _ in ready.stream { break }
+    }
+
+    var endpoint: Endpoint {
+        Endpoint(host: "127.0.0.1", port: listener.port!.rawValue)
+    }
+
+    func stop() {
+        listener.cancel()
     }
 }
