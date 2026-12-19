@@ -222,6 +222,49 @@ struct PairingStoreTests {
         #expect(first.key == hex("da170f72d5f6d4e691601317a2d5ccdc0fbf014fc1c285690e5602ea1597b238"))
         #expect(second.key == first.key)
     }
+
+    @Test func aSecretIsRekeyedOnlyOverAStrongerGroup() {
+        let overX25519 = Pairing(serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0x001D)
+        #expect(overX25519.shouldRekey(over: 0x11EC))
+        #expect(!overX25519.shouldRekey(over: 0x001D))
+        let overHybrid = Pairing(serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0x11EC)
+        #expect(!overHybrid.shouldRekey(over: 0x11EC))
+        // A pairing stored before the group was noted, and the clear.
+        let unknown = Pairing(serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0)
+        #expect(unknown.shouldRekey(over: 0x11EC))
+        #expect(unknown.shouldRekey(over: 0x001D))
+        #expect(!unknown.shouldRekey(over: 0))
+        // A group the phone doesn't offer, such as P-256, never re-keys.
+        #expect(!overX25519.shouldRekey(over: 0x0017))
+    }
+
+    @Test func theGroupsAreRankedStrongestFirst() {
+        #expect(TlsGroups.rank(of: 0x11EC) == 0)
+        #expect(TlsGroups.rank(of: 0x001D) == 1)
+        #expect(TlsGroups.rank(of: 0x0017) == nil)
+        #expect(TlsGroups.code(named: "x25519mlkem768") == 0x11EC)
+        #expect(TlsGroups.code(named: "X25519") == 0x001D)
+        #expect(TlsGroups.code(named: "") == 0)
+    }
+
+    @Test func aNewSecretReplacesOnlyTheOneItWasAskedFor() {
+        let store = PairingStore(storage: MemoryPairingStorage())
+        let old = Pairing(serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0x001D)
+        store.put(old)
+        let rekeyed = Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: bytes(from: 9, count: 32),
+            deliveredOverGroup: 0x11EC)
+        #expect(store.putRekeyed(rekeyed, replacing: old))
+        #expect(store.pairing(for: "zem") == rekeyed)
+
+        // Paired again while re-keying: the new pairing stays.
+        let again = Pairing(
+            serverID: "zem", deviceID: "CCCCCCCCCCCCCCCCCCCCCC", secret: bytes(from: 3, count: 32),
+            deliveredOverGroup: 0x11EC)
+        store.put(again)
+        #expect(!store.putRekeyed(rekeyed, replacing: old))
+        #expect(store.pairing(for: "zem") == again)
+    }
 }
 
 /// Pairing over a channel that's already open: the TLS handshake comes before it, and the

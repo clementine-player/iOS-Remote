@@ -124,6 +124,59 @@ struct TlsTests {
         #expect(result == .paired(Pairing(
             serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0x11EC)))
     }
+
+    @Test func rekeyingOverTheHybridGroupGivesANewSecret() async throws {
+        let clementine = try await FakeClementine(psk: key)
+        defer { clementine.stop() }
+        let secret = Data(repeating: 9, count: RemoteKeys.keySize)
+        clementine.respond { message, client in
+            guard message.type == .requestPair else { return }
+            try? await client.send(RemoteMessage(.paired) {
+                $0.responsePaired.serverID = "zem"
+                $0.responsePaired.deviceID = "AAAAAAAAAAAAAAAAAAAAAA"
+                $0.responsePaired.deviceSecret = secret
+            })
+        }
+
+        let overX25519 = Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: Data(repeating: 7, count: RemoteKeys.keySize),
+            deliveredOverGroup: 0x001D)
+        let rekeyed = await PairingClient.rekey(overX25519, at: clementine.endpoint, psk: key)
+        #expect(rekeyed == Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: secret, deliveredOverGroup: 0x11EC))
+        #expect(clementine.received.map(\.type) == [.requestPair])
+        #expect(clementine.received.first?.requestPair.platform == .ios)
+    }
+
+    @Test func aSecretForAnotherRecordIsNotTaken() async throws {
+        let clementine = try await FakeClementine(psk: key)
+        defer { clementine.stop() }
+        clementine.respond { message, client in
+            guard message.type == .requestPair else { return }
+            try? await client.send(RemoteMessage(.paired) {
+                $0.responsePaired.serverID = "zem"
+                $0.responsePaired.deviceID = "BBBBBBBBBBBBBBBBBBBBBB"
+                $0.responsePaired.deviceSecret = Data(repeating: 9, count: RemoteKeys.keySize)
+            })
+        }
+
+        let overX25519 = Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: Data(repeating: 7, count: RemoteKeys.keySize),
+            deliveredOverGroup: 0x001D)
+        #expect(await PairingClient.rekey(overX25519, at: clementine.endpoint, psk: key) == nil)
+    }
+
+    @Test func aSecretAlreadyFromTheHybridGroupIsNotRekeyed() async throws {
+        let clementine = try await FakeClementine(psk: key)
+        defer { clementine.stop() }
+        clementine.respondLikeClementine()
+
+        let overHybrid = Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: Data(repeating: 7, count: RemoteKeys.keySize),
+            deliveredOverGroup: 0x11EC)
+        #expect(await PairingClient.rekey(overHybrid, at: clementine.endpoint, psk: key) == nil)
+        #expect(clementine.received.isEmpty)
+    }
 }
 
 /// Something other than Clementine on a local port: it sends [reply] to whatever connects, once

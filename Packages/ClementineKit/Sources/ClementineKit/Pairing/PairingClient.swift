@@ -67,6 +67,37 @@ public enum PairingClient {
         return failed ?? (hosts[0], .cantConnect)
     }
 
+    /// Asks the Clementine at `endpoint` for a new device secret over `pairing`'s own key, as
+    /// "Re-keying and new algorithms" in Clementine's docs/remote-protocol.md describes. Returns
+    /// the pairing to store, or nil if the connection didn't use a group that makes a new secret
+    /// worth having (see ``Pairing/shouldRekey(over:)``) or anything went wrong. Clementine keeps
+    /// taking the old secret until a handshake uses the new one, so failing here loses nothing.
+    public static func rekey(_ pairing: Pairing, at endpoint: Endpoint) async -> Pairing? {
+        await rekey(pairing, at: endpoint, psk: pairing.newPsk())
+    }
+
+    /// Re-keys over `psk`, which tests choose.
+    static func rekey(_ pairing: Pairing, at endpoint: Endpoint, psk: Psk) async -> Pairing? {
+        let channel = MessageChannel(endpoint: endpoint, psk: psk)
+        defer { channel.cancel() }
+        let reply: RemoteMessage
+        do {
+            try await channel.open(timeout: timeout)
+            guard pairing.shouldRekey(over: channel.tlsGroupCode) else { return nil }
+            try await channel.send(RemoteMessage(.requestPair) { $0.requestPair.platform = .ios })
+            reply = try await channel.receive(timeout: timeout)
+        } catch {
+            return nil
+        }
+        let paired = reply.responsePaired
+        // The same record, in the same Clementine, with a new secret.
+        guard reply.type == .paired, paired.deviceSecret.count == RemoteKeys.keySize,
+              paired.deviceID == pairing.deviceID, paired.serverID == pairing.serverID else { return nil }
+        return Pairing(
+            serverID: pairing.serverID, deviceID: pairing.deviceID, secret: paired.deviceSecret,
+            deliveredOverGroup: channel.tlsGroupCode)
+    }
+
     /// Pairs over `channel`, which is open, recording the key exchange group its TLS used.
     static func pair(
         over channel: MessageChannel, clientName: String, expectedServerID: String?, replacesDeviceID: String?
