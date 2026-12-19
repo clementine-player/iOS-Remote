@@ -14,6 +14,30 @@ public enum PairedConnections {
         return store.withLock { $0 }.pairing(at: endpoint)?.newPsk()
     }
 
+    /// Whether a Clementine that answered in the clear at `endpoint`, calling itself `serverID`, is
+    /// one this phone is paired with, as when its address changed. If so, the address is noted as
+    /// its own, and the caller drops the connection and connects again, which then goes inside
+    /// TLS: a paired Clementine is never used in the clear. Whatever answered has to prove it
+    /// holds the phone's secret there, so claiming another's server id gains nothing.
+    public static func pairedButInTheClear(serverID: String, at endpoint: Endpoint) -> Bool {
+        guard TestingFeatures.enabled, !serverID.isEmpty else { return false }
+        let pairings = store.withLock { $0 }
+        guard pairings.pairing(for: serverID) != nil else { return false }
+        pairings.rememberAddress(serverID, at: endpoint)
+        return true
+    }
+
+    /// Notes that a Clementine found on the network at `endpoint` publishes `tag` as its Zeroconf
+    /// `sid`, so that if it's one this phone is paired with, connecting there goes inside TLS
+    /// from the start. The tag is only a hint: the handshake is what's trusted.
+    public static func foundOnNetwork(tag: String?, at endpoint: Endpoint) {
+        guard TestingFeatures.enabled, let tag, !tag.isEmpty else { return }
+        let pairings = store.withLock { $0 }
+        guard let serverID = pairings.serverIDs().first(where: { RemoteKeys.zeroconfTag(serverID: $0) == tag }),
+              pairings.serverID(at: endpoint) != serverID else { return }
+        pairings.rememberAddress(serverID, at: endpoint)
+    }
+
     /// Looks pairings up in `pairingStore` instead of the Keychain, for tests.
     static func use(_ pairingStore: PairingStore) {
         store.withLock { $0 = pairingStore }
