@@ -67,8 +67,7 @@ public enum PairingClient {
         return failed ?? (hosts[0], .cantConnect)
     }
 
-    /// Pairs over `channel`, which is open. Apple's TLS can't say which key exchange it used, so
-    /// the pairing records none.
+    /// Pairs over `channel`, which is open, recording the key exchange group its TLS used.
     static func pair(
         over channel: MessageChannel, clientName: String, expectedServerID: String?, replacesDeviceID: String?
     ) async -> PairingResult {
@@ -98,7 +97,7 @@ public enum PairingClient {
             }
             return .paired(Pairing(
                 serverID: paired.serverID, deviceID: paired.deviceID, secret: paired.deviceSecret,
-                deliveredOverGroup: 0))
+                deliveredOverGroup: channel.tlsGroupCode))
         default:
             return .cantConnect
         }

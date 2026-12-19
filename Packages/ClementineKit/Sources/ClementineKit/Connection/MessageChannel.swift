@@ -1,11 +1,13 @@
 import Foundation
 import Network
+import os
 import Synchronization
 
 public enum ChannelError: Error, Sendable {
     /// Couldn't connect in time, or at all.
     case couldNotConnect
-    /// Connected, but the TLS handshake failed: Clementine didn't take the key.
+    /// Connected, but the TLS handshake failed: Clementine didn't take the key, or OpenSSL
+    /// couldn't do the handshake.
     case handshakeFailed
     /// iOS refused the local network permission, which connecting to this address needs.
     case localNetworkDenied
@@ -15,11 +17,19 @@ public enum ChannelError: Error, Sendable {
     case timedOut
 }
 
-/// A TCP connection to Clementine carrying framed messages.
+/// A TCP connection to Clementine carrying framed messages, in the clear or inside TLS.
 public final class MessageChannel: Sendable {
     public let endpoint: Endpoint
 
+    private static let log = Logger(subsystem: "org.clementine-player.remote", category: "Connection")
+    /// The most to take from the network at once, for TLS.
+    private static let receiveSize = 64 * 1024
+
     private let connection: NWConnection
+    /// TLS over the TCP connection, when the channel has a key.
+    private let tls: TlsSession?
+    /// Set up to have TLS, but OpenSSL couldn't, so opening fails.
+    private let tlsUnavailable: Bool
     private let queue = DispatchQueue(label: "org.clementine-player.remote.channel")
     private let counters = Mutex((sent: 0, received: 0))
     private let connectedEndpoint = Mutex<Endpoint?>(nil)
@@ -34,16 +44,36 @@ public final class MessageChannel: Sendable {
         tcp.noDelay = true
         tcp.connectionTimeout = 3
         connection = NWConnection(
-            host: NWEndpoint.Host(endpoint.host), port: port, using: NWParameters(tls: psk?.tlsOptions(), tcp: tcp))
+            host: NWEndpoint.Host(endpoint.host), port: port, using: NWParameters(tls: nil, tcp: tcp))
+        tls = psk.flatMap { TlsSession(client: $0) }
+        tlsUnavailable = psk != nil && tls == nil
         countsTraffic = true
     }
 
-    /// A channel on a connection accepted by a listener (in tests), started straight away.
-    init(accepted connection: NWConnection) {
+    /// A channel on a connection accepted by a listener (in tests), started straight away. With
+    /// `psk`, it's Clementine's end of TLS: call [acceptHandshake] before anything else.
+    init(accepted connection: NWConnection, psk: Psk? = nil) {
         endpoint = Endpoint(host: "client")
         self.connection = connection
+        tls = psk.flatMap { TlsSession(server: $0) }
+        tlsUnavailable = psk != nil && tls == nil
         countsTraffic = false
         connection.start(queue: queue)
+    }
+
+    /// The key exchange group TLS used, such as "X25519MLKEM768": empty in the clear.
+    var tlsGroup: String {
+        tls?.group ?? ""
+    }
+
+    /// That group's TLS code point, as a pairing records it: 0 in the clear, or for a group the
+    /// app doesn't know.
+    var tlsGroupCode: Int {
+        switch tlsGroup.lowercased() {
+        case "x25519mlkem768": 0x11EC
+        case "x25519": 0x001D
+        default: 0
+        }
     }
 
     /// Bytes sent and received so far, framing included.
@@ -56,8 +86,21 @@ public final class MessageChannel: Sendable {
         connectedEndpoint.withLock { $0 }
     }
 
-    /// Connects, giving up after [timeout].
+    /// Connects, giving up after [timeout], and does the TLS handshake if it has a key, giving up
+    /// on that after [timeout] too.
     public func open(timeout: Duration = .seconds(3)) async throws {
+        try await connect(timeout: timeout)
+        if tls != nil || tlsUnavailable {
+            try await handshake(timeout: timeout)
+        }
+    }
+
+    /// Clementine's end of the TLS handshake, on an accepted channel (in tests).
+    func acceptHandshake(timeout: Duration = .seconds(3)) async throws {
+        try await handshake(timeout: timeout)
+    }
+
+    private func connect(timeout: Duration) async throws {
         try Task.checkCancellation()
         // NWConnection may never emit .cancelled if cancelled before start() or after clearing
         // stateUpdateHandler, and onCancel can race with storing the continuation.
@@ -94,16 +137,14 @@ public final class MessageChannel: Sendable {
                     switch state {
                     case .ready:
                         finish(.success(()))
-                    case .failed(let error):
-                        finish(.failure(Self.isTLS(error) ? ChannelError.handshakeFailed : ChannelError.couldNotConnect))
+                    case .failed:
+                        finish(.failure(ChannelError.couldNotConnect))
                     case .cancelled:
                         finish(.failure(ChannelError.couldNotConnect))
-                    case .waiting(let error):
+                    case .waiting:
                         // Refused or unreachable: Network would keep retrying.
                         let denied = connection.currentPath?.unsatisfiedReason == .localNetworkDenied
-                        finish(.failure(
-                            denied ? ChannelError.localNetworkDenied
-                                : Self.isTLS(error) ? ChannelError.handshakeFailed : ChannelError.couldNotConnect))
+                        finish(.failure(denied ? ChannelError.localNetworkDenied : ChannelError.couldNotConnect))
                     default:
                         break
                     }
@@ -136,19 +177,18 @@ public final class MessageChannel: Sendable {
                 }
                 // Callers closing short-lived connections pass final=true so NWConnection sends a
                 // clean TCP FIN after the disconnect frame.
-                connection.send(
-                    content: data,
-                    contentContext: final ? .finalMessage : .defaultMessage,
-                    isComplete: true,
-                    completion: .contentProcessed { error in
-                        guard let continuation = waiter.finish() else { return }
-                        if let error {
-                            continuation.resume(throwing: error)
-                        } else {
-                            continuation.resume()
-                        }
+                let sent = transmit(data, final: final) { error in
+                    guard let continuation = waiter.finish() else { return }
+                    if let error {
+                        continuation.resume(throwing: error)
+                    } else {
+                        continuation.resume()
                     }
-                )
+                }
+                if !sent, let continuation = waiter.finish() {
+                    connection.cancel()
+                    continuation.resume(throwing: ChannelError.closed)
+                }
             }
         } onCancel: {
             if let continuation = waiter.cancel() {
@@ -182,10 +222,119 @@ public final class MessageChannel: Sendable {
         connection.cancel()
     }
 
+    /// Sends [data], encrypted if the channel has TLS, calling [completion] once it's gone. False
+    /// if TLS couldn't encrypt it, when [completion] isn't called.
+    private func transmit(
+        _ data: Data, final: Bool, completion: @escaping @Sendable (NWError?) -> Void
+    ) -> Bool {
+        let context: NWConnection.ContentContext = final ? .finalMessage : .defaultMessage
+        guard let tls else {
+            connection.send(
+                content: data, contentContext: context, isComplete: true,
+                completion: .contentProcessed(completion))
+            return true
+        }
+        // Encrypted and handed to the connection while TLS holds its lock, so records go in
+        // the order they were encrypted in.
+        let status = tls.write(data) { encrypted in
+            connection.send(
+                content: encrypted, contentContext: context, isComplete: true,
+                completion: .contentProcessed(completion))
+        }
+        if case .done = status {
+            return true
+        }
+        Self.log.error("TLS couldn't encrypt a message: \(String(describing: status), privacy: .public)")
+        return false
+    }
+
+    /// Sends what TLS has to send by itself, such as its handshake.
+    private func sendForTls(_ data: Data) {
+        connection.send(content: data, completion: .idempotent)
+    }
+
+    private func handshake(timeout: Duration) async throws {
+        guard let tls else {
+            Self.log.error("OpenSSL couldn't set up TLS")
+            connection.cancel()
+            throw ChannelError.handshakeFailed
+        }
+        let deadline = ContinuousClock.now + timeout
+        while true {
+            switch tls.handshake(send: sendForTls) {
+            case .done:
+                Self.log.info("TLS with \(self.endpoint.host, privacy: .private) over \(tls.group, privacy: .public)")
+                return
+            case .wantInput:
+                let input: Data
+                do {
+                    input = try await receive(
+                        minimum: 1, maximum: Self.receiveSize, timeout: deadline - ContinuousClock.now)
+                } catch ChannelError.timedOut {
+                    throw ChannelError.couldNotConnect
+                } catch ChannelError.closed {
+                    // Clementine closes the connection once a handshake fails.
+                    throw ChannelError.handshakeFailed
+                } catch NWError.posix(.ECONNRESET) {
+                    // Closed with our bytes unread, as by something that isn't speaking TLS.
+                    throw ChannelError.handshakeFailed
+                }
+                tls.feedHandshake(input)
+            case .refused(let reason):
+                Self.log.notice("Clementine refused the TLS handshake: \(reason, privacy: .public)")
+                connection.cancel()
+                throw ChannelError.handshakeFailed
+            case .failed(let reason):
+                Self.log.error("TLS handshake failed: \(reason, privacy: .public)")
+                connection.cancel()
+                throw ChannelError.handshakeFailed
+            case .closed:
+                connection.cancel()
+                throw ChannelError.handshakeFailed
+            }
+        }
+    }
+
+    /// [count] bytes of the stream: decrypted, if the channel has TLS.
     private func read(_ count: Int, timeout: Duration? = nil) async throws -> Data {
+        guard let tls else {
+            return try await receive(minimum: count, maximum: count, timeout: timeout)
+        }
+        let deadline = timeout.map { ContinuousClock.now + $0 }
+        // First what OpenSSL already has: the other side's first message can arrive with the end
+        // of its handshake, and then nothing more need come from the network.
+        if let data = tls.takePlaintext(count) {
+            return data
+        }
+        var input = Data()
+        while true {
+            switch tls.feed(input, send: sendForTls) {
+            case .done, .wantInput:
+                if let data = tls.takePlaintext(count) {
+                    return data
+                }
+                input = try await receive(
+                    minimum: 1, maximum: Self.receiveSize, timeout: deadline.map { $0 - ContinuousClock.now })
+            case .closed:
+                connection.cancel()
+                throw ChannelError.closed
+            case .refused(let reason), .failed(let reason):
+                Self.log.error("TLS failed: \(reason, privacy: .public)")
+                connection.cancel()
+                throw ChannelError.closed
+            }
+        }
+    }
+
+    /// At least [minimum] and at most [maximum] bytes from the connection.
+    private func receive(minimum: Int, maximum: Int, timeout: Duration? = nil) async throws -> Data {
         try Task.checkCancellation()
-        if count == 0 {
+        if maximum == 0 {
             return Data()
+        }
+        if let timeout, timeout <= .zero {
+            connection.cancel()
+            throw ChannelError.timedOut
         }
         let waiter = ContinuationWaiter<Data>()
         if let timeout {
@@ -205,11 +354,11 @@ public final class MessageChannel: Sendable {
                     continuation.resume(throwing: CancellationError())
                     return
                 }
-                connection.receive(minimumIncompleteLength: count, maximumLength: count) { data, _, _, error in
+                connection.receive(minimumIncompleteLength: minimum, maximumLength: maximum) { data, _, _, error in
                     guard let continuation = waiter.finish() else { return }
                     if let error {
                         continuation.resume(throwing: error)
-                    } else if let data, data.count == count {
+                    } else if let data, data.count >= minimum {
                         continuation.resume(returning: data)
                     } else {
                         continuation.resume(throwing: ChannelError.closed)
@@ -224,11 +373,6 @@ public final class MessageChannel: Sendable {
                 connection.cancel()
             }
         }
-    }
-
-    private static func isTLS(_ error: NWError) -> Bool {
-        if case .tls = error { return true }
-        return false
     }
 
     // MediaHttpServer authorizes /s/, /d/, and /a/ requests by comparing peer IP against the
