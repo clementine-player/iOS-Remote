@@ -9,6 +9,9 @@ only when you say so.
 - **Background updates.** While the phone is charging, the app connects to the last Clementine
   you used to update the music you keep on the phone. You can turn this off in Settings, with
   *Update kept music in the background*.
+- **Camera.** If you allow it, the app uses the camera to scan the pairing code Clementine
+  shows. It only reads the code in the picture, on the device; pictures aren't kept or sent
+  anywhere.
 - **Storage.** The app keeps the address of your Clementine and its settings on your device.
   Songs you download from Clementine are saved in the app's folder, which you can see in the
   Files app.

@@ -56,6 +56,7 @@
 		C1F164DAF978032E7F746C0E /* ClementineKit in Frameworks */ = {isa = PBXBuildFile; productRef = 406A23301C2BC4419F6BA73E /* ClementineKit */; };
 		C465668F76779553E3C62F78 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468183AFD2E06A2AAA047535 /* Toast.swift */; };
 		C4B3221C0EE87A4832DAB4B6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 4B17CFBC70A46B3612277583 /* Assets.xcassets */; };
+		CF2F85BD57A0038CBB4C35E8 /* PairingScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0A23E39A3E4311AEE55262 /* PairingScanner.swift */; };
 		D2D6B3ACC523DF3DB5537C99 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53A993163DF245FDB672E969 /* AppModel.swift */; };
 		D3DC501DC0E77D6C9758DFEE /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4856A6293D1829361A2A9A17 /* Theme.swift */; };
 		D64BCDEA186CDD0D6C01E9BB /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 8231CF7038EDE553E2AC1660 /* Localizable.xcstrings */; };
@@ -149,6 +150,7 @@
 		4D945D7BB3F6BCD7F1BC169D /* PhoneLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneLink.swift; sourceTree = "<group>"; };
 		53A993163DF245FDB672E969 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		53D55F0D9998A5EF6508D53B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5B0A23E39A3E4311AEE55262 /* PairingScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingScanner.swift; sourceTree = "<group>"; };
 		5EC8D6A33585EA2F0980CEEF /* ConnectionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSheet.swift; sourceTree = "<group>"; };
 		5F3565B08D99C9EB73FC5E33 /* OutputSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSheet.swift; sourceTree = "<group>"; };
 		5F415670725AF9A27921DB62 /* ClementineRemoteUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ClementineRemoteUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -466,6 +468,7 @@
 			isa = PBXGroup;
 			children = (
 				1E799EAA26048F3E7A685A1E /* ConnectView.swift */,
+				5B0A23E39A3E4311AEE55262 /* PairingScanner.swift */,
 			);
 			path = Connect;
 			sourceTree = "<group>";
@@ -789,6 +792,7 @@
 				8337C9D440F6AFBDF803EC32 /* NetworkMonitor.swift in Sources */,
 				8BE2981C189125C3A83B7093 /* NowPlaying.swift in Sources */,
 				656537921D83710E755C5F51 /* OutputSheet.swift in Sources */,
+				CF2F85BD57A0038CBB4C35E8 /* PairingScanner.swift in Sources */,
 				4BFB403F92B90FA8717655D2 /* PlayerView.swift in Sources */,
 				E52201111A30A07B353D1DA9 /* PlaylistPicker.swift in Sources */,
 				6F00AA6F669DE2D2094B9ED6 /* QueueView.swift in Sources */,

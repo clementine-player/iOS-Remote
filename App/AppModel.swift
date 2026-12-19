@@ -493,6 +493,28 @@ final class AppModel {
             pairingPrompt = .failed(.badLink)
             return
         }
+        offerToPair(link)
+    }
+
+    /// Opens the camera, to scan Clementine's pairing code, if this device can (`canScan`).
+    func scanCode(canScan: Bool) {
+        guard TestingFeatures.enabled else { return }
+        pairingPrompt = canScan ? .scanning : .failed(.noCamera)
+    }
+
+    /// The camera saw a QR code with `text`: if it's Clementine's pairing code, closes the camera
+    /// and asks whether to pair. Returns whether it was one.
+    func scanned(_ text: String) -> Bool {
+        guard let url = URL(string: text), url.scheme?.lowercased() == PairingLink.scheme,
+              let link = PairingLink(url: url) else { return false }
+        // Not connecting to the last Clementine while asking: this may be another.
+        stopAutoConnecting()
+        offerToPair(link)
+        return true
+    }
+
+    /// Asks whether to pair from `link`, a scanned code.
+    private func offerToPair(_ link: PairingLink) {
         let replacing = pairingStore.pairing(for: link.serverID) != nil ? pairedName(link) : nil
         pairingPrompt = .fromLink(link, replacing: replacing)
     }
@@ -785,6 +807,8 @@ enum PairingPrompt: Equatable, Identifiable {
     /// Pair with the Clementine `name` at the endpoint by typing the words it shows; `again` when
     /// this phone was paired with it before.
     case words(Endpoint, name: String, again: Bool)
+    /// The camera, scanning for Clementine's pairing code.
+    case scanning
     case failed(PairingFailure)
     /// What answered at the endpoint as the paired Clementine `name` couldn't prove it's that
     /// Clementine, as after reinstalling it, or if it's something else pretending.
@@ -807,6 +831,8 @@ enum PairingFailure: Equatable {
     case otherServer
     /// What was opened as a pairing code isn't one this app can use.
     case badLink
+    /// This device has no camera to scan the code with.
+    case noCamera
 }
 
 /// What the player shows and controls: Clementine, or the songs kept on this phone.
