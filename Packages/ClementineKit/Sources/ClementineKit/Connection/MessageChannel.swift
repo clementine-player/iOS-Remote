@@ -62,6 +62,11 @@ public final class MessageChannel: Sendable {
         connection.start(queue: queue)
     }
 
+    /// Whether the channel is inside TLS, rather than in the clear.
+    public var isEncrypted: Bool {
+        tls != nil || tlsUnavailable
+    }
+
     /// The key exchange group TLS used, such as "X25519MLKEM768": empty in the clear.
     var tlsGroup: String {
         tls?.group ?? ""

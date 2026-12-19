@@ -42,6 +42,11 @@ public final class ServiceBrowser {
         var restart: Task<Void, Never>?
     }
 
+    /// The TXT record key of the tag of Clementine's server id.
+    nonisolated static let serverIDTagKey = "sid"
+    /// The tag each Clementine found publishes, by name.
+    @ObservationIgnored private var tags: [String: String] = [:]
+
     /// How long to wait before looking again after browsing fails, or resolving a Clementine.
     static let retryDelay = Duration.seconds(2)
     static let resolveTimeout = Duration.seconds(5)
@@ -66,13 +71,24 @@ public final class ServiceBrowser {
     /// iOS may have stopped the search while the app was suspended.
     public func start() {
         stop()
-        let browser = NWBrowser(for: .bonjour(type: Self.serviceType, domain: "local."), using: NWParameters())
+        let browser = NWBrowser(
+            for: .bonjourWithTXTRecord(type: Self.serviceType, domain: "local."), using: NWParameters())
         browser.browseResultsChangedHandler = { [weak self] results, _ in
-            let names = results.compactMap { result -> String? in
-                if case .service(let name, _, _, _) = result.endpoint { return name }
-                return nil
+            // Each Clementine's name, and the tag of its server id if it publishes one.
+            var names = Set<String>()
+            var tags: [String: String] = [:]
+            for result in results {
+                guard case .service(let name, _, _, _) = result.endpoint else { continue }
+                names.insert(name)
+                if case .bonjour(let record) = result.metadata, let tag = record[Self.serverIDTagKey] {
+                    tags[name] = tag
+                }
             }
-            Task { @MainActor in self?.update(names: Set(names)) }
+            let found = (names: names, tags: tags)
+            Task { @MainActor in
+                self?.tags = found.tags
+                self?.update(names: found.names)
+            }
         }
         browser.stateUpdateHandler = { [weak self, weak browser] state in
             guard let browser else { return }
@@ -188,6 +204,8 @@ public final class ServiceBrowser {
     private func resolved(name: String, host: String, port: UInt16) {
         guard resources.withLock({ $0.resolvers[name] != nil }) else { return }
         let server = DiscoveredServer(name: name, host: host, port: port)
+        // A paired Clementine that turned up at a new address is reached inside TLS there.
+        PairedConnections.foundOnNetwork(tag: tags[name], at: Endpoint(host: host, port: port))
         if let index = servers.firstIndex(where: { $0.name == name }) {
             servers[index] = server
         } else {

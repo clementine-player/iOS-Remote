@@ -417,8 +417,89 @@ struct WordEntryTests {
     }
 }
 
-/// Connections to a paired Clementine go inside TLS, with a new identity each time.
+/// Connections to a paired Clementine go inside TLS, with a new identity each time. One at a
+/// time, as each changes what every connection looks up.
+@Suite(.serialized)
 struct PairedConnectionsTests {
+    private func storeWithZem() -> PairingStore {
+        let store = PairingStore(storage: MemoryPairingStorage())
+        store.put(Pairing(
+            serverID: "zem", deviceID: "AAAAAAAAAAAAAAAAAAAAAA", secret: bytes(from: 0, count: 32),
+            deliveredOverGroup: 0))
+        return store
+    }
+
+    @Test func aPairedClementineAnsweringInTheClearElsewhereIsNotedThere() {
+        let store = storeWithZem()
+        PairedConnections.use(store)
+        defer { PairedConnections.use(PairingStore()) }
+
+        let moved = Endpoint(host: "192.0.2.37", port: 5500)
+        #expect(PairedConnections.pairedButInTheClear(serverID: "zem", at: moved))
+        #expect(PairedConnections.psk(for: moved) != nil)
+
+        // One this phone isn't paired with stays in the clear, and so does one that gives no id.
+        let marvin = Endpoint(host: "192.0.2.40", port: 5500)
+        #expect(!PairedConnections.pairedButInTheClear(serverID: "marvin", at: marvin))
+        #expect(!PairedConnections.pairedButInTheClear(serverID: "", at: marvin))
+        #expect(PairedConnections.psk(for: marvin) == nil)
+    }
+
+    @Test func aPairedClementineFoundOnTheNetworkIsReachedInsideTls() {
+        let store = storeWithZem()
+        PairedConnections.use(store)
+        defer { PairedConnections.use(PairingStore()) }
+
+        let moved = Endpoint(host: "192.0.2.38", port: 5500)
+        PairedConnections.foundOnNetwork(tag: RemoteKeys.zeroconfTag(serverID: "zem"), at: moved)
+        #expect(PairedConnections.psk(for: moved) != nil)
+
+        // Another Clementine's tag, or none, changes nothing.
+        let marvin = Endpoint(host: "192.0.2.41", port: 5500)
+        PairedConnections.foundOnNetwork(tag: RemoteKeys.zeroconfTag(serverID: "marvin"), at: marvin)
+        PairedConnections.foundOnNetwork(tag: nil, at: marvin)
+        #expect(PairedConnections.psk(for: marvin) == nil)
+    }
+
+    /// A Clementine this phone is paired with answers in the clear, at an address the phone didn't
+    /// know it at. The phone uses nothing it said and connects again inside TLS, which this
+    /// Clementine, having no key, fails.
+    @Test func aPairedClementineAnsweringInTheClearIsReachedInsideTls() async throws {
+        let store = storeWithZem()
+        PairedConnections.use(store)
+        defer { PairedConnections.use(PairingStore()) }
+
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        var replies = FakeClementine.firstData
+        replies[0] = RemoteMessage(.info) { $0.responseClementineInfo.serverID = "zem" }
+        let firstData = replies
+        clementine.respond { message, client in
+            guard message.type == .connect else { return }
+            for reply in firstData {
+                try? await client.send(reply)
+            }
+        }
+
+        let connection = ClementineConnection(endpoint: clementine.endpoint, authCode: 0)
+        await connection.start()
+        var messages = 0
+        var reason: ClementineConnection.CloseReason?
+        for await event in connection.events {
+            switch event {
+            case .message:
+                messages += 1
+            case .closed(let why):
+                reason = why
+            default:
+                break
+            }
+        }
+        #expect(messages == 0)
+        #expect(reason == .identityChanged)
+        #expect(store.serverID(at: clementine.endpoint) == "zem")
+    }
+
     @Test func aPairedAddressGetsAKeyAndOthersGoInTheClear() {
         let store = PairingStore(storage: MemoryPairingStorage())
         // An address no other test connects to, as this changes what every connection looks up.
