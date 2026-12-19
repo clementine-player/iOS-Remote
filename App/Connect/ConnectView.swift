@@ -167,8 +167,13 @@ struct ConnectView: View {
                 PairByWordsSheet(name: name, again: again) { code in
                     model.pairingPrompt = nil
                     model.pair(code: code, at: endpoint)
+                } scan: {
+                    model.scanCode(canScan: PairingScanner.isAvailable)
                 }
             }
+        }
+        .fullScreenCover(isPresented: scanningPresented) {
+            PairingScanner(onScanned: model.scanned)
         }
         .onChange(of: model.connectProblem) { _, problem in
             // Clear any previously entered code so re-prompting doesn't prefill a rejected one.
@@ -226,7 +231,9 @@ struct ConnectView: View {
             }
 
             if TestingFeatures.enabled {
-                ScanHint()
+                ScanHint(enabled: !connecting) {
+                    model.scanCode(canScan: PairingScanner.isAvailable)
+                }
             }
 
             VStack(alignment: .leading, spacing: Metrics.space2) {
@@ -368,15 +375,26 @@ struct ConnectView: View {
         }
     }
 
-    /// Pairing prompts other than the word entry, which is a sheet.
+    private var scanningPresented: Binding<Bool> {
+        Binding {
+            model.pairingPrompt == .scanning
+        } set: { presented in
+            if !presented, model.pairingPrompt == .scanning {
+                model.pairingPrompt = nil
+            }
+        }
+    }
+
+    /// Pairing prompts other than the word entry, which is a sheet, and the camera, which covers
+    /// the screen.
     private var pairingAlertPresented: Binding<Bool> {
         Binding {
             switch model.pairingPrompt {
-            case nil, .words?: false
+            case nil, .words?, .scanning?: false
             default: true
             }
         } set: { presented in
-            if !presented, !wordsPresented.wrappedValue {
+            if !presented, !wordsPresented.wrappedValue, !scanningPresented.wrappedValue {
                 model.pairingPrompt = nil
             }
         }
@@ -400,7 +418,7 @@ struct ConnectView: View {
             String(
                 localized: "Removed from \(name)",
                 comment: "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address.")
-        case .failed?, .words?, nil:
+        case .failed?, .words?, .scanning?, nil:
             String(localized: "Couldn't pair", comment: "Title of the message shown when pairing didn't work.")
         }
     }
@@ -475,6 +493,10 @@ struct ConnectView: View {
             String(
                 localized: "This isn't a pairing code this version of the app can use. Scan the code in Clementine's Network Remote settings again.",
                 comment: "Something that isn't a pairing code Clementine made was opened as one.")
+        case .failed(.noCamera):
+            String(
+                localized: "This device has no camera to scan the code with. Type the words instead.",
+                comment: "No camera to scan Clementine's code with.")
         case .identityChanged(_, let name):
             String(
                 localized: "This isn't the \(name) this device paired with. If you reinstalled Clementine on \(name), pair again.",
@@ -483,7 +505,7 @@ struct ConnectView: View {
             String(
                 localized: "This device was removed from \(name)'s paired devices. To use \(name) from this device again, pair it again.",
                 comment: "Text of the same message. The placeholder is the computer's name or address.")
-        case .words:
+        case .words, .scanning:
             ""
         }
     }
@@ -727,24 +749,36 @@ private struct Suggestions: View {
     }
 }
 
-/// How to pair: scan Clementine's code with the camera.
+/// How to pair: scan Clementine's code, with the button that opens the camera to.
 private struct ScanHint: View {
+    let enabled: Bool
+    let scan: () -> Void
+
     var body: some View {
-        HStack(spacing: Metrics.space4) {
+        HStack(alignment: .top, spacing: Metrics.space4) {
             Image(systemName: "qrcode")
                 .font(.title2)
                 .foregroundStyle(Palette.onPrimaryContainer)
                 .accessibilityHidden(true)
-            Text(String(
-                localized: "Quickest and safest: open your camera and scan the code in Clementine's Network Remote settings.",
-                comment: "On the connect screen, beside a QR code icon: how to pair. Tapping it opens the camera."))
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Palette.onPrimaryContainer)
+            VStack(alignment: .leading, spacing: Metrics.space3) {
+                Text(String(
+                    localized: "Quickest and safest: scan the code in Clementine's Network Remote settings.",
+                    comment: "On the connect screen, beside a QR code icon and above the button that opens the camera: how to pair."))
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onPrimaryContainer)
+                Button(String(
+                    localized: "Scan the code",
+                    comment: "Button on the connect screen: opens the camera, in the app, to scan Clementine's pairing code."),
+                    action: scan)
+                    .buttonStyle(.borderedProminent)
+                    .filledButtonTint()
+                    .disabled(!enabled)
+                    .accessibilityIdentifier("scanCode")
+            }
             Spacer(minLength: 0)
         }
         .padding(Metrics.space4)
         .background(Palette.primaryContainer, in: .rect(cornerRadius: Metrics.shapeMedium))
-        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("scanHint")
     }
 }
@@ -776,6 +810,8 @@ private struct PairByWordsSheet: View {
     let name: String
     let again: Bool
     let pair: (String) -> Void
+    /// Opens the camera, to scan Clementine's code instead.
+    let scan: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var entry = WordEntry()
     @FocusState private var focused: Int?
@@ -836,13 +872,10 @@ private struct PairByWordsSheet: View {
                         .controlSize(.large)
                         .disabled(entry.code() == nil)
                         .accessibilityIdentifier("pairWords")
-                        // Apple doesn't let an app open the camera to scan with, so this closes the
-                        // sheet, back to the connect screen's hint.
                         Button(String(
                             localized: "Scan the code instead",
-                            comment: "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code.")) {
-                            dismiss()
-                        }
+                            comment: "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code."),
+                            action: scan)
                         .frame(maxWidth: .infinity)
                     }
                 }
