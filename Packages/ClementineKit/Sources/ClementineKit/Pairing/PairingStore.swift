@@ -9,8 +9,8 @@ public struct Pairing: Sendable, Equatable {
     public let deviceID: String
     /// The device secret its keys are derived from.
     public let secret: Data
-    /// The TLS key exchange group the secret came over, such as 0x11EC for X25519MLKEM768, or 0 if
-    /// it isn't known, as on iOS, which can't say.
+    /// The TLS key exchange group the secret came over, as its code point in ``TlsGroups``, or 0
+    /// for a pairing stored before the group was noted.
     public let deliveredOverGroup: Int
 
     public init(serverID: String, deviceID: String, secret: Data, deliveredOverGroup: Int) {
@@ -20,9 +20,45 @@ public struct Pairing: Sendable, Equatable {
         self.deliveredOverGroup = deliveredOverGroup
     }
 
+    /// Whether a connection that negotiated `group` should ask for a new secret: one delivered over
+    /// a weaker group, as ranked by ``TlsGroups/byStrength``, could be recovered later from a
+    /// recording of the pairing if that group is broken, and the stronger one now in use protects
+    /// a new one. A secret stored before its group was noted counts as the weakest.
+    public func shouldRekey(over group: Int) -> Bool {
+        guard let rank = TlsGroups.rank(of: group) else { return false }
+        guard let deliveredRank = TlsGroups.rank(of: deliveredOverGroup) else { return true }
+        return rank < deliveredRank
+    }
+
     /// The PSK for a new connection, with an identity of its own.
     public func newPsk() -> Psk {
         Psk(identity: RemoteKeys.newDeviceIdentity(secret: secret), key: RemoteKeys.devicePsk(secret: secret))
+    }
+}
+
+/// The TLS key exchange groups the phone offers Clementine, strongest first, as `kGroups` in
+/// CTls lists them. A secret delivered over one is replaced as soon as a connection uses one before
+/// it (see ``Pairing/shouldRekey(over:)``), so a stronger group added at the front retires secrets
+/// from the weaker ones by itself.
+public enum TlsGroups {
+    public static let x25519MLKEM768 = 0x11EC
+    public static let x25519 = 0x001D
+
+    /// Code points and OpenSSL's names for them.
+    public static let byStrength: [(code: Int, name: String)] = [
+        (x25519MLKEM768, "X25519MLKEM768"),
+        (x25519, "X25519"),
+    ]
+
+    /// Where `code` is in ``byStrength``, 0 for the strongest, or nil for none or for a group the
+    /// phone doesn't offer.
+    public static func rank(of code: Int) -> Int? {
+        byStrength.firstIndex { $0.code == code }
+    }
+
+    /// The code point of the group OpenSSL calls `name`, or 0 for one the phone doesn't offer.
+    static func code(named name: String) -> Int {
+        byStrength.first { $0.name.caseInsensitiveCompare(name) == .orderedSame }?.code ?? 0
     }
 }
 
@@ -45,6 +81,8 @@ public final class PairingStore: Sendable {
     private static let addressPrefix = "address:"
 
     private let storage: any PairingStorage
+    /// Every store reads and writes the same items.
+    private static let rekeyLock = Mutex(())
 
     public init(storage: any PairingStorage = KeychainPairingStorage()) {
         self.storage = storage
@@ -76,6 +114,18 @@ public final class PairingStore: Sendable {
         guard let data = try? JSONEncoder().encode(record) else { return }
         storage.set(data, for: Self.pairedPrefix + pairing.serverID)
         markOffersTLS(pairing.serverID)
+    }
+
+    /// Stores `rekeyed`, a new secret for `old`, unless what this phone holds for that server id
+    /// changed meanwhile, as when it paired again. Returns whether it was stored.
+    @discardableResult
+    public func putRekeyed(_ rekeyed: Pairing, replacing old: Pairing) -> Bool {
+        Self.rekeyLock.withLock { _ in
+            guard let held = pairing(for: old.serverID), held.deviceID == old.deviceID,
+                  held.secret == old.secret else { return false }
+            put(rekeyed)
+            return true
+        }
     }
 
     /// Forgets the secret for `serverID`, as when that Clementine says this phone was removed.
