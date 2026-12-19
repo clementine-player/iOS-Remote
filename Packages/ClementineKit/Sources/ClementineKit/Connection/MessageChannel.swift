@@ -75,11 +75,7 @@ public final class MessageChannel: Sendable {
     /// That group's TLS code point, as a pairing records it: 0 in the clear, or for a group the
     /// app doesn't know.
     var tlsGroupCode: Int {
-        switch tlsGroup.lowercased() {
-        case "x25519mlkem768": 0x11EC
-        case "x25519": 0x001D
-        default: 0
-        }
+        TlsGroups.code(named: tlsGroup)
     }
 
     /// Bytes sent and received so far, framing included.
