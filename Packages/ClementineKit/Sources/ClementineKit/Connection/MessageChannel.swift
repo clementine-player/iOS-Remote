@@ -6,8 +6,9 @@ import Synchronization
 public enum ChannelError: Error, Sendable {
     /// Couldn't connect in time, or at all.
     case couldNotConnect
-    /// Connected, but the TLS handshake failed: Clementine didn't take the key, or OpenSSL
-    /// couldn't do the handshake.
+    /// Connected, but the TLS handshake failed: Clementine didn't take the key, what answered
+    /// didn't speak TLS, or OpenSSL couldn't do the handshake. Not a connection closed or reset
+    /// without a word, which is [couldNotConnect].
     case handshakeFailed
     /// iOS refused the local network permission, which connecting to this address needs.
     case localNetworkDenied
@@ -272,27 +273,45 @@ public final class MessageChannel: Sendable {
                         minimum: 1, maximum: Self.receiveSize, timeout: deadline - ContinuousClock.now)
                 } catch ChannelError.timedOut {
                     throw ChannelError.couldNotConnect
-                } catch ChannelError.closed {
-                    // Clementine closes the connection once a handshake fails.
-                    throw ChannelError.handshakeFailed
-                } catch NWError.posix(.ECONNRESET) {
-                    // Closed with our bytes unread, as by something that isn't speaking TLS.
-                    throw ChannelError.handshakeFailed
+                } catch ChannelError.closed, NWError.posix(.ECONNRESET) {
+                    // Closed or reset without a TLS alert, as a Clementine without encryption
+                    // does when our handshake isn't a message it can read. Nothing here says
+                    // it's another Clementine, so it's a failure to connect: a failed handshake
+                    // comes with an alert, which OpenSSL reports as refused.
+                    throw ChannelError.couldNotConnect
                 }
                 tls.feedHandshake(input)
             case .refused(let reason):
                 Self.log.notice("Clementine refused the TLS handshake: \(reason, privacy: .public)")
-                connection.cancel()
+                await closeAfterSending()
                 throw ChannelError.handshakeFailed
             case .failed(let reason):
                 Self.log.error("TLS handshake failed: \(reason, privacy: .public)")
-                connection.cancel()
+                await closeAfterSending()
                 throw ChannelError.handshakeFailed
             case .closed:
                 connection.cancel()
                 throw ChannelError.handshakeFailed
             }
         }
+    }
+
+    /// Closes the connection once what's been given it to send has gone, such as the alert TLS
+    /// sends when a handshake fails: cancelling at once can lose it, and the other side then sees
+    /// only the connection close. Waits a second at most.
+    private func closeAfterSending() async {
+        let (sent, continuation) = AsyncStream<Void>.makeStream()
+        // Sends go in order, so once the end of the stream has been processed, so has the alert.
+        connection.send(
+            content: nil, contentContext: .finalMessage, isComplete: true,
+            completion: .contentProcessed { _ in continuation.finish() })
+        let timeout = Task {
+            try? await Task.sleep(for: .seconds(1))
+            continuation.finish()
+        }
+        for await _ in sent {}
+        timeout.cancel()
+        connection.cancel()
     }
 
     /// [count] bytes of the stream: decrypted, if the channel has TLS.
