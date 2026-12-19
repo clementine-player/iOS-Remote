@@ -1,0 +1,61 @@
+# Builds OpenSSL for the app's TLS connection to Clementine (scripts/build-openssl.sh).
+#
+# On a pull request that changes the build, it checks that it builds, and keeps the zipped
+# xcframework as an artifact. Run by hand on main (Actions → openssl → Run workflow), it publishes
+# the build as a GitHub release, such as openssl-4.1.1-1: Packages/ClementineKit/Package.swift
+# points at that release's zip, with the checksum the run prints.
+name: openssl
+on:
+  pull_request:
+    paths:
+      - scripts/build-openssl.sh
+      - .github/workflows/openssl.yml
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Publish as this release, such as openssl-4.1.1-1"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Build OpenSSL
+        run: scripts/build-openssl.sh
+      - name: Show the checksum
+        run: |
+          checksum=$(cat build/openssl/OpenSSL.xcframework.zip.checksum)
+          echo "::notice::OpenSSL.xcframework.zip checksum $checksum"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: OpenSSL.xcframework
+          path: |
+            build/openssl/OpenSSL.xcframework.zip
+            build/openssl/OpenSSL.xcframework.zip.checksum
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # for the release
+    steps:
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: OpenSSL.xcframework
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          checksum=$(cat OpenSSL.xcframework.zip.checksum)
+          gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --latest=false --title "$RELEASE" \
+            --notes "OpenSSL for the app's TLS connection to Clementine, built by scripts/build-openssl.sh at $GITHUB_SHA. Checksum for Package.swift: $checksum" \
+            OpenSSL.xcframework.zip

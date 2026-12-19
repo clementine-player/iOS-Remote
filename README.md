@@ -114,6 +114,12 @@ the release workflow, which also takes the App Store's screenshots. See
 String Catalog to Transifex and merges its translations back (see
 [RELEASING.md](RELEASING.md#translations)).
 
+`scripts/build-openssl.sh` builds [OpenSSL](https://www.openssl.org) from its release tarball
+into the xcframework the app's TLS connection to Clementine uses: Apple's own TLS can't do TLS
+1.3 with a pre-shared key. The `openssl` workflow publishes it as a GitHub release, which
+`Packages/ClementineKit/Package.swift` points at. `scripts/build-openssl.sh --local` builds one
+for the package to use in its place, until you delete `Packages/ClementineKit/OpenSSL.xcframework`.
+
 The Python scripts run with [uv](https://docs.astral.sh/uv/): `uv run scripts/transifex.py pull`.
 CI checks them with `uv run ruff check`, `uv run ruff format --check`, `uv run ty check` and
 `uv run pytest`.

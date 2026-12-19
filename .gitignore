@@ -21,3 +21,6 @@ DerivedData/
 __pycache__/
 /.ruff_cache/
 /.pytest_cache/
+
+# OpenSSL built by scripts/build-openssl.sh
+/Packages/ClementineKit/OpenSSL.xcframework/
