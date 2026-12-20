@@ -153,6 +153,9 @@ public nonisolated enum Pb_Remote_MsgType: Int, SwiftProtobuf.Enum, Swift.CaseIt
   /// Behind SERVER_FEATURE_PLAY_REPORTS.
   case reportPlays = 382
 
+  /// Behind SERVER_FEATURE_SYNC_STATE.
+  case reportSyncState = 383
+
   /// Server -> client
   case syncSources = 390
   case syncManifest = 391
@@ -309,6 +312,11 @@ public nonisolated enum Pb_Remote_ServerFeature: Int, SwiftProtobuf.Enum, Swift.
   /// REQUEST_PAIR inside it. See docs/remote-protocol.md. Once a client has
   /// seen it, it never talks to this server in the clear again.
   case tlsPsk = 7
+
+  /// The server keeps what a client reports with REPORT_SYNC_STATE, to show
+  /// what it keeps. Only over TLS with a device identity, as
+  /// SERVER_FEATURE_SYNC.
+  case syncState = 8
 
   public init() {
     self = .unspecified
@@ -671,6 +679,44 @@ public nonisolated enum Pb_Remote_SyncManifestState: Int, SwiftProtobuf.Enum, Sw
 
   /// The source no longer exists.
   case gone = 3
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// When a rule fetches its source's songs again.
+public nonisolated enum Pb_Remote_SyncRefresh: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// Only when the rule was made: a song, album or artist.
+  case never = 1
+
+  /// Each time the client connects: hand-edited playlists.
+  case onConnect = 2
+
+  /// Once refresh_interval_hours have passed: smart playlists.
+  case interval = 3
+
+  /// Once refresh_after_percent of its songs have been played on the client.
+  case afterListening = 4
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// Why the client keeps a song.
+public nonisolated enum Pb_Remote_SyncItemHold: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// Only while a rule wants it.
+  case rules = 1
+
+  /// Pinned by the user, so it stays when no rule wants it.
+  case pinned = 2
 
   public init() {
     self = .unspecified
@@ -3679,6 +3725,262 @@ public nonisolated struct Pb_Remote_ResponseSyncManifest: Sendable {
   fileprivate var _message: String? = nil
 }
 
+/// One of the client's sync rules.
+public nonisolated struct Pb_Remote_SyncRuleState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Made by the client when it makes the rule, and kept for the rule's life:
+  /// "rule_" and a UUID, such as "rule_3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f".
+  /// Opaque to the server.
+  public var ruleID: String {
+    get {_ruleID ?? String()}
+    set {_ruleID = newValue}
+  }
+  /// Returns true if `ruleID` has been explicitly set.
+  public var hasRuleID: Bool {self._ruleID != nil}
+  /// Clears the value of `ruleID`. Subsequent reads from it will return its default value.
+  public mutating func clearRuleID() {self._ruleID = nil}
+
+  /// Goes up each time the rule changes on the client.
+  public var revision: Int64 {
+    get {_revision ?? 0}
+    set {_revision = newValue}
+  }
+  /// Returns true if `revision` has been explicitly set.
+  public var hasRevision: Bool {self._revision != nil}
+  /// Clears the value of `revision`. Subsequent reads from it will return its default value.
+  public mutating func clearRevision() {self._revision = nil}
+
+  public var sourceID: String {
+    get {_sourceID ?? String()}
+    set {_sourceID = newValue}
+  }
+  /// Returns true if `sourceID` has been explicitly set.
+  public var hasSourceID: Bool {self._sourceID != nil}
+  /// Clears the value of `sourceID`. Subsequent reads from it will return its default value.
+  public mutating func clearSourceID() {self._sourceID = nil}
+
+  public var title: String {
+    get {_title ?? String()}
+    set {_title = newValue}
+  }
+  /// Returns true if `title` has been explicitly set.
+  public var hasTitle: Bool {self._title != nil}
+  /// Clears the value of `title`. Subsequent reads from it will return its default value.
+  public mutating func clearTitle() {self._title = nil}
+
+  public var kind: Pb_Remote_SyncSourceKind {
+    get {_kind ?? .unspecified}
+    set {_kind = newValue}
+  }
+  /// Returns true if `kind` has been explicitly set.
+  public var hasKind: Bool {self._kind != nil}
+  /// Clears the value of `kind`. Subsequent reads from it will return its default value.
+  public mutating func clearKind() {self._kind = nil}
+
+  public var refresh: Pb_Remote_SyncRefresh {
+    get {_refresh ?? .unspecified}
+    set {_refresh = newValue}
+  }
+  /// Returns true if `refresh` has been explicitly set.
+  public var hasRefresh: Bool {self._refresh != nil}
+  /// Clears the value of `refresh`. Subsequent reads from it will return its default value.
+  public mutating func clearRefresh() {self._refresh = nil}
+
+  public var refreshIntervalHours: Int32 {
+    get {_refreshIntervalHours ?? 0}
+    set {_refreshIntervalHours = newValue}
+  }
+  /// Returns true if `refreshIntervalHours` has been explicitly set.
+  public var hasRefreshIntervalHours: Bool {self._refreshIntervalHours != nil}
+  /// Clears the value of `refreshIntervalHours`. Subsequent reads from it will return its default value.
+  public mutating func clearRefreshIntervalHours() {self._refreshIntervalHours = nil}
+
+  public var refreshAfterPercent: Int32 {
+    get {_refreshAfterPercent ?? 0}
+    set {_refreshAfterPercent = newValue}
+  }
+  /// Returns true if `refreshAfterPercent` has been explicitly set.
+  public var hasRefreshAfterPercent: Bool {self._refreshAfterPercent != nil}
+  /// Clears the value of `refreshAfterPercent`. Subsequent reads from it will return its default value.
+  public mutating func clearRefreshAfterPercent() {self._refreshAfterPercent = nil}
+
+  /// Unset or 0: no limit.
+  public var limitItems: Int32 {
+    get {_limitItems ?? 0}
+    set {_limitItems = newValue}
+  }
+  /// Returns true if `limitItems` has been explicitly set.
+  public var hasLimitItems: Bool {self._limitItems != nil}
+  /// Clears the value of `limitItems`. Subsequent reads from it will return its default value.
+  public mutating func clearLimitItems() {self._limitItems = nil}
+
+  public var limitBytes: Int64 {
+    get {_limitBytes ?? 0}
+    set {_limitBytes = newValue}
+  }
+  /// Returns true if `limitBytes` has been explicitly set.
+  public var hasLimitBytes: Bool {self._limitBytes != nil}
+  /// Clears the value of `limitBytes`. Subsequent reads from it will return its default value.
+  public mutating func clearLimitBytes() {self._limitBytes = nil}
+
+  /// Unix milliseconds. Unset until it first syncs.
+  public var lastSyncedMsec: Int64 {
+    get {_lastSyncedMsec ?? 0}
+    set {_lastSyncedMsec = newValue}
+  }
+  /// Returns true if `lastSyncedMsec` has been explicitly set.
+  public var hasLastSyncedMsec: Bool {self._lastSyncedMsec != nil}
+  /// Clears the value of `lastSyncedMsec`. Subsequent reads from it will return its default value.
+  public mutating func clearLastSyncedMsec() {self._lastSyncedMsec = nil}
+
+  /// The item_keys of the songs it keeps, in the rule's order.
+  public var itemKeys: [String] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _ruleID: String? = nil
+  fileprivate var _revision: Int64? = nil
+  fileprivate var _sourceID: String? = nil
+  fileprivate var _title: String? = nil
+  fileprivate var _kind: Pb_Remote_SyncSourceKind? = nil
+  fileprivate var _refresh: Pb_Remote_SyncRefresh? = nil
+  fileprivate var _refreshIntervalHours: Int32? = nil
+  fileprivate var _refreshAfterPercent: Int32? = nil
+  fileprivate var _limitItems: Int32? = nil
+  fileprivate var _limitBytes: Int64? = nil
+  fileprivate var _lastSyncedMsec: Int64? = nil
+}
+
+/// A song the client keeps, downloaded.
+public nonisolated struct Pb_Remote_SyncItemState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// As SyncItem has them.
+  public var itemKey: String {
+    get {_itemKey ?? String()}
+    set {_itemKey = newValue}
+  }
+  /// Returns true if `itemKey` has been explicitly set.
+  public var hasItemKey: Bool {self._itemKey != nil}
+  /// Clears the value of `itemKey`. Subsequent reads from it will return its default value.
+  public mutating func clearItemKey() {self._itemKey = nil}
+
+  public var version: String {
+    get {_version ?? String()}
+    set {_version = newValue}
+  }
+  /// Returns true if `version` has been explicitly set.
+  public var hasVersion: Bool {self._version != nil}
+  /// Clears the value of `version`. Subsequent reads from it will return its default value.
+  public mutating func clearVersion() {self._version = nil}
+
+  public var sizeBytes: Int64 {
+    get {_sizeBytes ?? 0}
+    set {_sizeBytes = newValue}
+  }
+  /// Returns true if `sizeBytes` has been explicitly set.
+  public var hasSizeBytes: Bool {self._sizeBytes != nil}
+  /// Clears the value of `sizeBytes`. Subsequent reads from it will return its default value.
+  public mutating func clearSizeBytes() {self._sizeBytes = nil}
+
+  public var hold: Pb_Remote_SyncItemHold {
+    get {_hold ?? .unspecified}
+    set {_hold = newValue}
+  }
+  /// Returns true if `hold` has been explicitly set.
+  public var hasHold: Bool {self._hold != nil}
+  /// Clears the value of `hold`. Subsequent reads from it will return its default value.
+  public mutating func clearHold() {self._hold = nil}
+
+  /// Only for item keys the server can't look up in its library, such as
+  /// url/..., so that it can still name the song.
+  public var song: Pb_Remote_SongMetadata {
+    get {_song ?? Pb_Remote_SongMetadata()}
+    set {_song = newValue}
+  }
+  /// Returns true if `song` has been explicitly set.
+  public var hasSong: Bool {self._song != nil}
+  /// Clears the value of `song`. Subsequent reads from it will return its default value.
+  public mutating func clearSong() {self._song = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _itemKey: String? = nil
+  fileprivate var _version: String? = nil
+  fileprivate var _sizeBytes: Int64? = nil
+  fileprivate var _hold: Pb_Remote_SyncItemHold? = nil
+  fileprivate var _song: Pb_Remote_SongMetadata? = nil
+}
+
+/// The space where the client keeps songs.
+public nonisolated struct Pb_Remote_SyncStorage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Free on the volume the songs are kept on. Unset if unknown.
+  public var freeBytes: Int64 {
+    get {_freeBytes ?? 0}
+    set {_freeBytes = newValue}
+  }
+  /// Returns true if `freeBytes` has been explicitly set.
+  public var hasFreeBytes: Bool {self._freeBytes != nil}
+  /// Clears the value of `freeBytes`. Subsequent reads from it will return its default value.
+  public mutating func clearFreeBytes() {self._freeBytes = nil}
+
+  /// Taken by the songs and covers the client keeps.
+  public var usedBytes: Int64 {
+    get {_usedBytes ?? 0}
+    set {_usedBytes = newValue}
+  }
+  /// Returns true if `usedBytes` has been explicitly set.
+  public var hasUsedBytes: Bool {self._usedBytes != nil}
+  /// Clears the value of `usedBytes`. Subsequent reads from it will return its default value.
+  public mutating func clearUsedBytes() {self._usedBytes = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _freeBytes: Int64? = nil
+  fileprivate var _usedBytes: Int64? = nil
+}
+
+public nonisolated struct Pb_Remote_RequestReportSyncState: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// In the client's order, which is the order rules' songs fit in the space.
+  public var rules: [Pb_Remote_SyncRuleState] = []
+
+  public var items: [Pb_Remote_SyncItemState] = []
+
+  public var storage: Pb_Remote_SyncStorage {
+    get {_storage ?? Pb_Remote_SyncStorage()}
+    set {_storage = newValue}
+  }
+  /// Returns true if `storage` has been explicitly set.
+  public var hasStorage: Bool {self._storage != nil}
+  /// Clears the value of `storage`. Subsequent reads from it will return its default value.
+  public mutating func clearStorage() {self._storage = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _storage: Pb_Remote_SyncStorage? = nil
+}
+
 /// A song played on the client while it wasn't connected.
 public nonisolated struct Pb_Remote_PlayEvent: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -3881,7 +4183,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // methods supported on all messages.
 
   public var version: Int32 {
-    get {_storage._version ?? 24}
+    get {_storage._version ?? 25}
     set {_uniqueStorage()._version = newValue}
   }
   /// Returns true if `version` has been explicitly set.
@@ -4451,6 +4753,15 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   /// Clears the value of `responsePaired`. Subsequent reads from it will return its default value.
   public mutating func clearResponsePaired() {_uniqueStorage()._responsePaired = nil}
 
+  public var requestReportSyncState: Pb_Remote_RequestReportSyncState {
+    get {_storage._requestReportSyncState ?? Pb_Remote_RequestReportSyncState()}
+    set {_uniqueStorage()._requestReportSyncState = newValue}
+  }
+  /// Returns true if `requestReportSyncState` has been explicitly set.
+  public var hasRequestReportSyncState: Bool {_storage._requestReportSyncState != nil}
+  /// Clears the value of `requestReportSyncState`. Subsequent reads from it will return its default value.
+  public mutating func clearRequestReportSyncState() {_uniqueStorage()._requestReportSyncState = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4463,7 +4774,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
 fileprivate nonisolated let _protobuf_package = "pb.remote"
 
 nonisolated extension Pb_Remote_MsgType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{2}\u{8}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{2}\u{8}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{2}\u{7}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{2}\u{8}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0")
 }
 
 nonisolated extension Pb_Remote_EngineState: SwiftProtobuf._ProtoNameProviding {
@@ -4491,7 +4802,7 @@ nonisolated extension Pb_Remote_GlobalSearchStatus: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension Pb_Remote_ServerFeature: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0")
 }
 
 nonisolated extension Pb_Remote_RendererFeature: SwiftProtobuf._ProtoNameProviding {
@@ -4568,6 +4879,14 @@ nonisolated extension Pb_Remote_SyncDelivery: SwiftProtobuf._ProtoNameProviding 
 
 nonisolated extension Pb_Remote_SyncManifestState: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNC_MANIFEST_STATE_UNSPECIFIED\0\u{1}SYNC_MANIFEST_STATE_READY\0\u{1}SYNC_MANIFEST_STATE_NEEDS_SETUP\0\u{1}SYNC_MANIFEST_STATE_GONE\0")
+}
+
+nonisolated extension Pb_Remote_SyncRefresh: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNC_REFRESH_UNSPECIFIED\0\u{1}SYNC_REFRESH_NEVER\0\u{1}SYNC_REFRESH_ON_CONNECT\0\u{1}SYNC_REFRESH_INTERVAL\0\u{1}SYNC_REFRESH_AFTER_LISTENING\0")
+}
+
+nonisolated extension Pb_Remote_SyncItemHold: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNC_ITEM_HOLD_UNSPECIFIED\0\u{1}SYNC_ITEM_HOLD_RULES\0\u{1}SYNC_ITEM_HOLD_PINNED\0")
 }
 
 nonisolated extension Pb_Remote_PlayOutcome: SwiftProtobuf._ProtoNameProviding {
@@ -7805,6 +8124,232 @@ nonisolated extension Pb_Remote_ResponseSyncManifest: SwiftProtobuf.Message, Swi
   }
 }
 
+nonisolated extension Pb_Remote_SyncRuleState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncRuleState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}rule_id\0\u{1}revision\0\u{3}source_id\0\u{1}title\0\u{1}kind\0\u{1}refresh\0\u{3}refresh_interval_hours\0\u{3}refresh_after_percent\0\u{3}limit_items\0\u{3}limit_bytes\0\u{3}last_synced_msec\0\u{3}item_keys\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._ruleID) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self._revision) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._sourceID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self._title) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self._kind) }()
+      case 6: try { try decoder.decodeSingularEnumField(value: &self._refresh) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self._refreshIntervalHours) }()
+      case 8: try { try decoder.decodeSingularInt32Field(value: &self._refreshAfterPercent) }()
+      case 9: try { try decoder.decodeSingularInt32Field(value: &self._limitItems) }()
+      case 10: try { try decoder.decodeSingularInt64Field(value: &self._limitBytes) }()
+      case 11: try { try decoder.decodeSingularInt64Field(value: &self._lastSyncedMsec) }()
+      case 12: try { try decoder.decodeRepeatedStringField(value: &self.itemKeys) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._ruleID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._revision {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._sourceID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._title {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._kind {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 5)
+    } }()
+    try { if let v = self._refresh {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 6)
+    } }()
+    try { if let v = self._refreshIntervalHours {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 7)
+    } }()
+    try { if let v = self._refreshAfterPercent {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 8)
+    } }()
+    try { if let v = self._limitItems {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 9)
+    } }()
+    try { if let v = self._limitBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 10)
+    } }()
+    try { if let v = self._lastSyncedMsec {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 11)
+    } }()
+    if !self.itemKeys.isEmpty {
+      try visitor.visitRepeatedStringField(value: self.itemKeys, fieldNumber: 12)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_SyncRuleState, rhs: Pb_Remote_SyncRuleState) -> Bool {
+    if lhs._ruleID != rhs._ruleID {return false}
+    if lhs._revision != rhs._revision {return false}
+    if lhs._sourceID != rhs._sourceID {return false}
+    if lhs._title != rhs._title {return false}
+    if lhs._kind != rhs._kind {return false}
+    if lhs._refresh != rhs._refresh {return false}
+    if lhs._refreshIntervalHours != rhs._refreshIntervalHours {return false}
+    if lhs._refreshAfterPercent != rhs._refreshAfterPercent {return false}
+    if lhs._limitItems != rhs._limitItems {return false}
+    if lhs._limitBytes != rhs._limitBytes {return false}
+    if lhs._lastSyncedMsec != rhs._lastSyncedMsec {return false}
+    if lhs.itemKeys != rhs.itemKeys {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_SyncItemState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncItemState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}item_key\0\u{1}version\0\u{3}size_bytes\0\u{1}hold\0\u{1}song\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._itemKey) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self._version) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self._sizeBytes) }()
+      case 4: try { try decoder.decodeSingularEnumField(value: &self._hold) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._song) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._itemKey {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._version {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._sizeBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._hold {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._song {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_SyncItemState, rhs: Pb_Remote_SyncItemState) -> Bool {
+    if lhs._itemKey != rhs._itemKey {return false}
+    if lhs._version != rhs._version {return false}
+    if lhs._sizeBytes != rhs._sizeBytes {return false}
+    if lhs._hold != rhs._hold {return false}
+    if lhs._song != rhs._song {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_SyncStorage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncStorage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}free_bytes\0\u{3}used_bytes\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularInt64Field(value: &self._freeBytes) }()
+      case 2: try { try decoder.decodeSingularInt64Field(value: &self._usedBytes) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._freeBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._usedBytes {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_SyncStorage, rhs: Pb_Remote_SyncStorage) -> Bool {
+    if lhs._freeBytes != rhs._freeBytes {return false}
+    if lhs._usedBytes != rhs._usedBytes {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_RequestReportSyncState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestReportSyncState"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}rules\0\u{1}items\0\u{1}storage\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.rules) }()
+      case 2: try { try decoder.decodeRepeatedMessageField(value: &self.items) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._storage) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.rules.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.rules, fieldNumber: 1)
+    }
+    if !self.items.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.items, fieldNumber: 2)
+    }
+    try { if let v = self._storage {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_RequestReportSyncState, rhs: Pb_Remote_RequestReportSyncState) -> Bool {
+    if lhs.rules != rhs.rules {return false}
+    if lhs.items != rhs.items {return false}
+    if lhs._storage != rhs._storage {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Pb_Remote_PlayEvent: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".PlayEvent"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}item_key\0\u{3}played_at\0\u{3}listened_ms\0\u{1}outcome\0\u{1}rating\0")
@@ -8013,7 +8558,7 @@ nonisolated extension Pb_Remote_ResponsePaired: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Message"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0")
 
   fileprivate class _StorageClass {
     var _version: Int32? = nil
@@ -8079,6 +8624,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
     var _responseSmartPlaylists: Pb_Remote_ResponseSmartPlaylists? = nil
     var _requestPair: Pb_Remote_RequestPair? = nil
     var _responsePaired: Pb_Remote_ResponsePaired? = nil
+    var _requestReportSyncState: Pb_Remote_RequestReportSyncState? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8152,6 +8698,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       _responseSmartPlaylists = source._responseSmartPlaylists
       _requestPair = source._requestPair
       _responsePaired = source._responsePaired
+      _requestReportSyncState = source._requestReportSyncState
     }
   }
 
@@ -8233,6 +8780,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         case 83: try { try decoder.decodeSingularMessageField(value: &_storage._responseSmartPlaylists) }()
         case 84: try { try decoder.decodeSingularMessageField(value: &_storage._requestPair) }()
         case 85: try { try decoder.decodeSingularMessageField(value: &_storage._responsePaired) }()
+        case 86: try { try decoder.decodeSingularMessageField(value: &_storage._requestReportSyncState) }()
         default: break
         }
       }
@@ -8434,6 +8982,9 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._responsePaired {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 85)
       } }()
+      try { if let v = _storage._requestReportSyncState {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 86)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -8506,6 +9057,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._responseSmartPlaylists != rhs_storage._responseSmartPlaylists {return false}
         if _storage._requestPair != rhs_storage._requestPair {return false}
         if _storage._responsePaired != rhs_storage._responsePaired {return false}
+        if _storage._requestReportSyncState != rhs_storage._requestReportSyncState {return false}
         return true
       }
       if !storagesAreEqual {return false}

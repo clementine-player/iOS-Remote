@@ -42,7 +42,8 @@ struct SyncStoreTests {
             refreshPolicy: .afterListening, refreshIntervalHours: 24, refreshAfterPercent: 80,
             limitItems: 50, limitBytes: 2_000_000_000, quality: .alwaysConvert, lossless: .convert, maxBitrateKbps: 160,
             preferredMIMEType: "audio/ogg; codecs=opus", seed: 42, position: 3,
-            lastSynced: Date(timeIntervalSince1970: 1_700_000_000))
+            lastSynced: Date(timeIntervalSince1970: 1_700_000_000),
+            ruleID: "rule_3f2c9a1e-5b7d-4c2a-9e8f-1a2b3c4d5e6f", revision: 4)
         let id = try await store.addRule(added)
 
         var expected = added
@@ -78,6 +79,33 @@ struct SyncStoreTests {
         try await store.updateRule(changed)
 
         #expect(try await store.rule(id: id) == changed)
+    }
+
+    @Test func rulesGetIdsOfTheirOwn() async throws {
+        let first = try #require(try await store.rule(id: try await store.addRule(rule("playlist/1"))))
+        let second = try #require(try await store.rule(id: try await store.addRule(rule("playlist/2"))))
+
+        #expect(first.ruleID.hasPrefix("rule_"))
+        #expect(UUID(uuidString: String(first.ruleID.dropFirst("rule_".count))) != nil)
+        #expect(first.ruleID != second.ruleID)
+        #expect(first.revision == 1)
+    }
+
+    @Test func changingARuleRaisesItsRevisionButSyncingDoesNot() async throws {
+        let id = try await store.addRule(rule("playlist/1"))
+        var read = try #require(try await store.rule(id: id))
+        let ruleID = read.ruleID
+
+        read.lastSynced = Date(timeIntervalSince1970: 5)
+        read.seed = 7
+        try await store.updateRule(read)
+        #expect(try await store.rule(id: id)?.revision == 1)
+
+        read.limitItems = 20
+        try await store.updateRule(read)
+        let changed = try #require(try await store.rule(id: id))
+        #expect(changed.revision == 2)
+        #expect(changed.ruleID == ruleID)
     }
 
     @Test func keepsItemsAndReplacesVersions() async throws {
@@ -198,5 +226,32 @@ struct SyncStoreTests {
 
         let id = try await SyncStore(url: url).addRule(rule("playlist/1"))
         #expect(try await SyncStore(url: url).rule(id: id)?.sourceID == "playlist/1")
+    }
+
+    @Test func upgradingGivesEachRuleAnId() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "Sync.db")
+
+        // A store as version 1 left it: rules without ids or revisions.
+        let first = try await SyncStore(url: url).addRule(rule("playlist/1"))
+        let second = try await SyncStore(url: url).addRule(rule("playlist/2"))
+        do {
+            let database = try Database(path: url.path)
+            try database.execute(
+                """
+                DROP INDEX rules_by_rule_id;
+                ALTER TABLE rules DROP COLUMN rule_id;
+                ALTER TABLE rules DROP COLUMN revision;
+                PRAGMA user_version = 1;
+                """)
+        }
+
+        let store = try SyncStore(url: url)
+        let rules = [try #require(try await store.rule(id: first)), try #require(try await store.rule(id: second))]
+        #expect(rules.map(\.sourceID) == ["playlist/1", "playlist/2"])
+        #expect(rules.allSatisfy { $0.ruleID.hasPrefix("rule_") && $0.revision == 1 })
+        #expect(rules[0].ruleID != rules[1].ruleID)
     }
 }
