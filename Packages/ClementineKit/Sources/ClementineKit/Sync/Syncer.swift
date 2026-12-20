@@ -12,19 +12,25 @@ public struct Syncing: Sendable, Equatable {
     public var serverID = ""
     /// Whether Clementine's settings let the phone download songs.
     public var downloadsAllowed = false
+    /// Whether Clementine keeps what the phone reports it keeps (SERVER_FEATURE_SYNC_STATE).
+    public var reportsState = false
 
     public var available: Bool { supported && downloadsAllowed }
 
-    public init(supported: Bool = false, serverID: String = "", downloadsAllowed: Bool = false) {
+    public init(
+        supported: Bool = false, serverID: String = "", downloadsAllowed: Bool = false, reportsState: Bool = false
+    ) {
         self.supported = supported
         self.serverID = serverID
         self.downloadsAllowed = downloadsAllowed
+        self.reportsState = reportsState
     }
 
     init(_ info: Pb_Remote_ResponseClementineInfo) {
         self.init(
             supported: TestingFeatures.enabled && info.features.contains(.sync) && !info.serverID.isEmpty,
-            serverID: info.serverID, downloadsAllowed: info.allowDownloads)
+            serverID: info.serverID, downloadsAllowed: info.allowDownloads,
+            reportsState: info.features.contains(.syncState))
     }
 }
 
@@ -139,6 +145,9 @@ public final class Syncer {
         if session.syncing.supported {
             settings.syncServerID = session.syncing.serverID
             refresh()
+            // Once each connection, so Clementine shows what's on the phone even when no sync
+            // runs, such as over a network Download over doesn't allow.
+            Task { await reportState(to: session) }
         }
         if session.syncing.available {
             syncNow()
@@ -254,7 +263,10 @@ public final class Syncer {
             self.status.results[ruleID] = nil
             await self.readKept()
             if wasRunning {
+                // It reports once it's done.
                 self.startSync()
+            } else {
+                await self.reportState(to: self.session)
             }
         }
     }
@@ -427,6 +439,28 @@ public final class Syncer {
         status.running = false
         progress = [:]
         await readKept()
+        // What the sync changed, for Clementine to show.
+        await reportState(to: syncSession)
+    }
+
+    /// Tells the Clementine connected to `session` what the phone keeps, if it takes
+    /// REPORT_SYNC_STATE.
+    private func reportState(to session: RemoteSession) async {
+        let syncing = session.syncing
+        guard syncing.supported, syncing.reportsState, let store else { return }
+        let state: Pb_Remote_RequestReportSyncState
+        do {
+            state = try await store.syncState(
+                serverID: syncing.serverID, freeBytes: LibraryStore.freeSpace(at: folder))
+        } catch {
+            Self.logger.error("Failed to read what's kept: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        // Still the same Clementine, connected.
+        guard session.syncing.serverID == syncing.serverID,
+              session.status == .connected || session.status == .downloadingData
+        else { return }
+        session.send(RemoteMessage(.reportSyncState) { $0.requestReportSyncState = state })
     }
 
     private func show(_ now: SyncProgress, for ruleID: Int64) {

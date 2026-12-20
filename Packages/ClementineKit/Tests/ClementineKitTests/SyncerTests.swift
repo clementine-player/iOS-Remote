@@ -11,10 +11,12 @@ struct SyncerTests {
     nonisolated static let server = "4f1c2d6e-8a0b-4c8e-9b7a-2e3f5d6c7b8a"
 
     /// Clementine that syncs, and lets the phone download songs.
-    nonisolated static func syncingInfo(serverID: String = server, allowDownloads: Bool = true) -> RemoteMessage {
+    nonisolated static func syncingInfo(
+        serverID: String = server, allowDownloads: Bool = true, features: [Pb_Remote_ServerFeature] = [.sync]
+    ) -> RemoteMessage {
         RemoteMessage(.info) {
             $0.responseClementineInfo.version = "1.4.4"
-            $0.responseClementineInfo.features = [.sync]
+            $0.responseClementineInfo.features = features
             $0.responseClementineInfo.serverID = serverID
             $0.responseClementineInfo.allowDownloads = allowDownloads
         }
@@ -259,6 +261,84 @@ struct SyncerTests {
         #expect(syncer.status.results[rule] == .synced(songs: 1, downloaded: 1, skipped: 0))
         #expect(!syncer.status.running)
         #expect(try Data(contentsOf: folder.appending(path: "Pixies/Doolittle/01 Debaser.flac")) == Data("song".utf8))
+        session.disconnect()
+    }
+
+    @Test func tellsClementineWhatItKeepsAfterSyncing() async throws {
+        let http = try await FakeHTTPServer(body: Data("song".utf8))
+        defer { http.stop() }
+        var item = Pb_Remote_SyncItem()
+        item.itemKey = "library/7"
+        item.version = "1"
+        item.url = "http://127.0.0.1:\(http.port)/d/token/1"
+        item.mimeType = "audio/flac"
+        item.sizeBytes = 4
+        item.delivery = .original
+        item.song.title = "Debaser"
+        item.song.artist = "Pixies"
+        item.song.album = "Doolittle"
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respond { [item] message, client in
+            switch message.type {
+            case .connect:
+                for reply in FakeClementine.firstData + [SyncerTests.syncingInfo(features: [.sync, .syncState])] {
+                    try? await client.send(reply)
+                }
+            case .requestSyncManifest:
+                try? await client.send(SyncerTests.manifest(message.requestSyncManifest.sourceID, items: [item]))
+            default:
+                break
+            }
+        }
+
+        let store = try SyncStore(url: nil)
+        let rule = try await store.addRule(
+            SyncRule(serverID: Self.server, sourceID: "playlist/1", title: "Playlist 1", kind: .playlist, refreshPolicy: .onConnect))
+        let ruleID = try #require(try await store.rule(id: rule)).ruleID
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let session = RemoteSession()
+        let syncer = Syncer(session: session, store: store, folder: folder)
+        session.connect(to: clementine.endpoint, authCode: 0)
+
+        try await eventually { syncer.status.results[rule] != nil }
+        await syncer.finish()
+        // Once on connecting, and again once the sync is done, with its song.
+        func synced(_ message: RemoteMessage) -> Bool {
+            message.type == .reportSyncState && !message.requestReportSyncState.items.isEmpty
+        }
+        try await eventually { clementine.received.contains(where: synced) }
+        let report = try #require(clementine.received.first(where: synced)).requestReportSyncState
+        #expect(report.rules.map(\.ruleID) == [ruleID])
+        #expect(report.rules.map(\.itemKeys) == [["library/7"]])
+        #expect(report.rules[0].refresh == .onConnect)
+        #expect(report.rules[0].hasLastSyncedMsec)
+        #expect(report.items.map(\.itemKey) == ["library/7"])
+        #expect(report.items[0].hold == .rules)
+        // Clementine has the song in its library, so it needn't be told what it is.
+        #expect(!report.items[0].hasSong)
+        #expect(report.storage.usedBytes == 4)
+        session.disconnect()
+    }
+
+    @Test func tellsClementineWhatItKeepsWhenItCantSync() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respondLikeClementine(extra: [Self.syncingInfo(allowDownloads: false, features: [.sync, .syncState])])
+        let store = try SyncStore(url: nil)
+        _ = try await store.addRule(
+            SyncRule(serverID: Self.server, sourceID: "playlist/1", title: "Playlist 1", kind: .playlist, refreshPolicy: .onConnect))
+        let session = RemoteSession()
+        let syncer = Syncer(session: session, store: store, folder: FileManager.default.temporaryDirectory)
+        session.connect(to: clementine.endpoint, authCode: 0)
+
+        try await eventually { clementine.received.contains { $0.type == .reportSyncState } }
+        let report = try #require(clementine.received.first { $0.type == .reportSyncState }).requestReportSyncState
+        #expect(report.rules.map(\.sourceID) == ["playlist/1"])
+        #expect(!report.rules[0].hasLastSyncedMsec)
+        #expect(report.items.isEmpty)
+        _ = syncer
         session.disconnect()
     }
 

@@ -44,6 +44,11 @@ public struct SyncRule: Sendable, Equatable {
     public var position: Int
     /// 0 until it first syncs.
     public var lastSynced: Date?
+    /// The rule's own id, which Clementine knows it by: "rule_" and a UUID, made when it's added
+    /// (empty until then) and never changed.
+    public var ruleID: String
+    /// Goes up each time the rule's settings change, but not when it syncs.
+    public var revision: Int64
 
     public init(
         id: Int64 = 0, serverID: String, sourceID: String, title: String, kind: Pb_Remote_SyncSourceKind,
@@ -51,7 +56,7 @@ public struct SyncRule: Sendable, Equatable {
         limitItems: Int = 0, limitBytes: Int64 = 0, quality: Pb_Remote_SyncQuality? = nil,
         lossless: Pb_Remote_SyncLossless? = nil,
         maxBitrateKbps: Int? = nil, preferredMIMEType: String? = nil, seed: Int64 = 0,
-        position: Int = 0, lastSynced: Date? = nil
+        position: Int = 0, lastSynced: Date? = nil, ruleID: String = "", revision: Int64 = 1
     ) {
         self.id = id
         self.serverID = serverID
@@ -70,6 +75,24 @@ public struct SyncRule: Sendable, Equatable {
         self.seed = seed
         self.position = position
         self.lastSynced = lastSynced
+        self.ruleID = ruleID
+        self.revision = revision
+    }
+
+    /// What Clementine shows of the rule, and could change: not when it last synced.
+    var settings: SyncRule {
+        var settings = self
+        settings.id = 0
+        settings.seed = 0
+        settings.lastSynced = nil
+        settings.ruleID = ""
+        settings.revision = 0
+        return settings
+    }
+
+    /// A new `ruleID`.
+    public static func newRuleID() -> String {
+        "rule_" + UUID().uuidString.lowercased()
     }
 }
 
@@ -179,7 +202,26 @@ public actor SyncStore {
                 throw error
             }
         }
-        // Later versions migrate from here, keeping what's on the phone.
+        // Each version migrates from the last, keeping what's on the phone.
+        if version < 2 {
+            try database.execute("BEGIN")
+            do {
+                // Rules get ids of their own for Clementine, and revisions.
+                try database.execute("ALTER TABLE rules ADD COLUMN rule_id TEXT")
+                try database.execute("ALTER TABLE rules ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+                for row in try database.rows("SELECT id FROM rules") {
+                    try database.run(
+                        "UPDATE rules SET rule_id = ? WHERE id = ?",
+                        [.text(SyncRule.newRuleID()), row[0]])
+                }
+                try database.execute("CREATE UNIQUE INDEX rules_by_rule_id ON rules (rule_id)")
+                try database.execute("PRAGMA user_version = 2")
+                try database.execute("COMMIT")
+            } catch {
+                try? database.execute("ROLLBACK")
+                throw error
+            }
+        }
     }
 
     private static let schema = """
@@ -241,20 +283,38 @@ public actor SyncStore {
 
     // MARK: Rules
 
+    /// Adds `rule`, with a new `SyncRule.ruleID` unless it has one, and returns its row id.
     @discardableResult
     public func addRule(_ rule: SyncRule) throws -> Int64 {
         try database.run(
-            "INSERT INTO rules (\(Self.ruleColumns)) VALUES (\(Self.placeholders(Self.ruleColumnCount)))",
-            Self.values(rule))
+            """
+            INSERT INTO rules (\(Self.ruleColumns), rule_id, revision)
+            VALUES (\(Self.placeholders(Self.ruleColumnCount + 2)))
+            """,
+            Self.values(rule)
+                + [.text(rule.ruleID.isEmpty ? SyncRule.newRuleID() : rule.ruleID), .integer(rule.revision)])
         return database.lastInsertRowID
     }
 
+    /// Saves `rule`'s settings over the rule with its id. Its revision goes up if they changed;
+    /// syncing alone (`SyncRule.lastSynced`, `SyncRule.seed`) leaves it.
     public func updateRule(_ rule: SyncRule) throws {
         let assignments = Self.ruleColumns.split(separator: ",").map {
             "\($0.trimmingCharacters(in: .whitespaces)) = ?"
         }.joined(separator: ", ")
-        try database.run(
-            "UPDATE rules SET \(assignments) WHERE id = ?", Self.values(rule) + [.integer(rule.id)])
+        try database.execute("BEGIN")
+        do {
+            if let old = try self.rule(id: rule.id) {
+                let revision = old.settings == rule.settings ? old.revision : old.revision + 1
+                try database.run(
+                    "UPDATE rules SET \(assignments), revision = ? WHERE id = ?",
+                    Self.values(rule) + [.integer(revision), .integer(rule.id)])
+            }
+            try database.execute("COMMIT")
+        } catch {
+            try? database.execute("ROLLBACK")
+            throw error
+        }
     }
 
     /// Removes the rule; its songs go once no other rule wants them (see `unwantedItems`).
@@ -264,14 +324,14 @@ public actor SyncStore {
 
     public func rules(serverID: String) throws -> [SyncRule] {
         try database.rows(
-            "SELECT id, \(Self.ruleColumns) FROM rules WHERE server_id = ? ORDER BY position, id",
+            "SELECT id, \(Self.ruleColumns), rule_id, revision FROM rules WHERE server_id = ? ORDER BY position, id",
             [.text(serverID)]
         ).map(Self.rule)
     }
 
     public func rule(id: Int64) throws -> SyncRule? {
         try database.rows(
-            "SELECT id, \(Self.ruleColumns) FROM rules WHERE id = ?", [.integer(id)]
+            "SELECT id, \(Self.ruleColumns), rule_id, revision FROM rules WHERE id = ?", [.integer(id)]
         ).first.map(Self.rule)
     }
 
@@ -493,7 +553,8 @@ public actor SyncStore {
             limitBytes: row[9].integer ?? 0, quality: Self.enumValue(row[10]),
             lossless: Self.enumValue(row[11]), maxBitrateKbps: row[12].integer.map { Int($0) },
             preferredMIMEType: row[13].text, seed: row[14].integer ?? 0,
-            position: Int(row[15].integer ?? 0), lastSynced: date(row[16]))
+            position: Int(row[15].integer ?? 0), lastSynced: date(row[16]), ruleID: row[17].text ?? "",
+            revision: row[18].integer ?? 1)
     }
 
     private static func values(_ item: SyncedItem) -> [Database.Value] {
