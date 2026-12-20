@@ -6977,6 +6977,9 @@
         }
       }
     },
+    "Clementine on %@, encrypted" : {
+      "comment" : "For screen readers: the button at the top of the screen with the name of the computer Clementine is on, while the connection is encrypted. The placeholder is the computer's name or address."
+    },
     "Clementine only accepts connections from its local network." : {
       "comment" : "Shortcut and widget error when Clementine refuses connections outside its local network.",
       "localizations" : {
@@ -12734,6 +12737,9 @@
     "Each box takes one word. Press space to go to the next box, or paste all eight words." : {
       "comment" : "Under the boxes the pairing words are typed into."
     },
+    "Encrypted" : {
+      "comment" : "Shown with a padlock on the connection sheet when the connection to Clementine is encrypted."
+    },
     "Enter the auth code shown in Clementine's Network Remote settings." : {
       "comment" : "Shortcut and widget error when Clementine rejects the saved auth code.",
       "localizations" : {
@@ -16911,6 +16917,9 @@
         }
       }
     },
+    "Not encrypted" : {
+      "comment" : "Shown with an open padlock on the connection sheet when the connection to Clementine isn't encrypted."
+    },
     "Not looking on this network" : {
       "localizations" : {
         "el" : {
@@ -17920,6 +17929,9 @@
         }
       }
     },
+    "Others on your network can see what's sent. Pair with %@ to encrypt it." : {
+      "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can encrypt once this device pairs with it. The placeholder is the computer's name or address."
+    },
     "Pair" : {
       "comment" : "Button: pair with Clementine."
     },
@@ -17934,6 +17946,9 @@
     },
     "Pair with Clementine at %@?" : {
       "comment" : "Title of the question asked after scanning Clementine's pairing code. The placeholder is the address, such as 192.168.1.20."
+    },
+    "Paired with %@. Nothing else on your network can read or change what's sent." : {
+      "comment" : "Under \"Encrypted\" on the connection sheet. The placeholder is the computer's name or address."
     },
     "Pairing code" : {
       "comment" : "Heading over the eight boxes the pairing words are typed into."
@@ -27028,6 +27043,9 @@
           }
         }
       }
+    },
+    "This version of Clementine can't encrypt the connection. Update Clementine on %@ to encrypt it." : {
+      "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can't encrypt. The placeholder is the computer's name or address."
     },
     "Too many wrong auth codes" : {
       "localizations" : {

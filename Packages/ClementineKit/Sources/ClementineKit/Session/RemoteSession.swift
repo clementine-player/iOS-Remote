@@ -48,6 +48,31 @@ public final class RemoteSession {
     /// What this device offered Clementine when connecting, if it offered to play.
     public private(set) var renderer: RendererCapabilities?
 
+    /// Whether the connection to Clementine is kept from others on the network.
+    public enum Encryption: Sendable, Equatable {
+        /// Inside TLS, over this phone's pairing with that Clementine.
+        case encrypted
+        /// In the clear, with a Clementine that would encrypt once this phone pairs with it.
+        case pairingOffered
+        /// In the clear, with a Clementine that can't encrypt.
+        case notOffered
+
+        init(_ info: Pb_Remote_ResponseClementineInfo, encrypted: Bool) {
+            if encrypted {
+                self = .encrypted
+            } else if info.features.contains(.tlsPsk) {
+                self = .pairingOffered
+            } else {
+                self = .notOffered
+            }
+        }
+    }
+
+    /// Whether the connection is encrypted, from Clementine's INFO on; nil before. A paired
+    /// Clementine's INFO in the clear never comes here: the connection is made again inside TLS
+    /// first.
+    public private(set) var encryption: Encryption?
+
     // MARK: Outputs
 
     /// Whether this Clementine can play elsewhere than on its own computer (remote streaming).
@@ -282,6 +307,7 @@ public final class RemoteSession {
         canEnqueueNext = false
         syncing = Syncing()
         smartPlaylists = []
+        encryption = nil
     }
 
     private func handle(_ event: ClementineConnection.Event, from source: ClementineConnection) {
@@ -290,7 +316,7 @@ public final class RemoteSession {
         case .connected:
             connectedEndpoint = source.resolvedEndpoint ?? endpoint
         case .message(let message):
-            apply(message)
+            apply(message, encrypted: source.isEncrypted)
             for observer in observers.values {
                 observer(message)
             }
@@ -318,12 +344,13 @@ public final class RemoteSession {
 
     // MARK: Clementine's messages
 
-    /// Updates the session from a message from Clementine.
-    func apply(_ message: RemoteMessage) {
+    /// Updates the session from a message from Clementine, which came inside TLS if `encrypted`.
+    func apply(_ message: RemoteMessage, encrypted: Bool = false) {
         switch message.type {
         case .info:
             let info = message.responseClementineInfo
             clementineVersion = info.version
+            encryption = Encryption(info, encrypted: encrypted)
             playState = PlayState(info.state)
             if status == .connecting {
                 setStatus(.downloadingData)
