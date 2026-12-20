@@ -31,6 +31,18 @@ struct ConnectionSheet: View {
                     .listRowBackground(Color.clear)
                 }
 
+                if let encryption = session.encryption, encryption == .encrypted || TestingFeatures.enabled {
+                    Section {
+                        EncryptionRow(encryption: encryption, computerName: session.computerName)
+                        if encryption == .pairingOffered {
+                            Button(String(localized: "Pair", comment: "Button: pair with Clementine.")) {
+                                model.pairWithConnectedClementine()
+                            }
+                            .accessibilityIdentifier("pair")
+                        }
+                    }
+                }
+
                 Section {
                     // Prefer the active socket's resolved IP over the configured hostname.
                     if let endpoint = session.connectedEndpoint ?? session.endpoint {
@@ -97,6 +109,54 @@ struct ConnectionSheet: View {
             traffic = "\(totals) (\(formatBytes(Int64(perSecond)))/s)"
         } else {
             traffic = totals
+        }
+    }
+}
+
+/// Whether the connection is encrypted: a padlock and what it means.
+private struct EncryptionRow: View {
+    let encryption: RemoteSession.Encryption
+    let computerName: String
+
+    var body: some View {
+        let encrypted = encryption == .encrypted
+        HStack(alignment: .firstTextBaseline, spacing: Metrics.space3) {
+            Image(systemName: encrypted ? "lock.fill" : "lock.open")
+                .foregroundStyle(encrypted ? Palette.primary : Palette.onSurfaceVariant)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(encrypted
+                    ? String(
+                        localized: "Encrypted",
+                        comment: "Shown with a padlock on the connection sheet when the connection to Clementine is encrypted.")
+                    : String(
+                        localized: "Not encrypted",
+                        comment: "Shown with an open padlock on the connection sheet when the connection to Clementine isn't encrypted."))
+                    .foregroundStyle(Palette.onSurface)
+                Text(caption)
+                    .font(.subheadline)
+                    .foregroundStyle(Palette.onSurfaceVariant)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("encryption")
+    }
+
+    private var caption: String {
+        switch encryption {
+        case .encrypted:
+            String(
+                localized: "Paired with \(computerName). Nothing else on your network can read or change what's sent.",
+                comment: "Under \"Encrypted\" on the connection sheet. The placeholder is the computer's name or address.")
+        case .pairingOffered:
+            String(
+                localized: "Others on your network can see what's sent. Pair with \(computerName) to encrypt it.",
+                comment: "Under \"Not encrypted\" on the connection sheet, when Clementine can encrypt once this device pairs with it. The placeholder is the computer's name or address.")
+        case .notOffered:
+            String(
+                localized: "This version of Clementine can't encrypt the connection. Update Clementine on \(computerName) to encrypt it.",
+                comment: "Under \"Not encrypted\" on the connection sheet, when Clementine can't encrypt. The placeholder is the computer's name or address.")
         }
     }
 }

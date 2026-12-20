@@ -549,6 +549,16 @@ final class AppModel {
         pairingPrompt = .words(endpoint, name: name, again: true)
     }
 
+    /// Disconnects from the Clementine connected to, and pairs with it by typing the words it
+    /// shows, from the connection sheet.
+    func pairWithConnectedClementine() {
+        guard let endpoint = session.endpoint else { return }
+        let name = session.computerName
+        stopAutoConnecting()
+        session.disconnect()
+        pairingPrompt = .words(endpoint, name: name, again: false)
+    }
+
     /// Pairs by typing the words the Clementine at `host` shows.
     func pairByWords(host: String) {
         let host = host.trimmingCharacters(in: .whitespaces)

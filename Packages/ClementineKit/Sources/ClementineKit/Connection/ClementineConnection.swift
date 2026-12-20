@@ -60,6 +60,7 @@ public actor ClementineConnection {
     private let configuration: Configuration
     private let eventsContinuation: AsyncStream<Event>.Continuation
     private let resolvedEndpointLock = Mutex<Endpoint?>(nil)
+    private let encryptedLock = Mutex(false)
     private var channel: MessageChannel?
     private var lastHeard = ContinuousClock.now
     /// Whether Clementine has sent anything on this connection yet.
@@ -78,6 +79,12 @@ public actor ClementineConnection {
     /// requires HTTP requests to come from the same IP as the TCP socket.
     public nonisolated var resolvedEndpoint: Endpoint? {
         resolvedEndpointLock.withLock { $0 }
+    }
+
+    /// Whether the current channel is inside TLS, over this phone's pairing, rather than in the
+    /// clear. In a Mutex for the same reason as `resolvedEndpoint`.
+    public nonisolated var isEncrypted: Bool {
+        encryptedLock.withLock { $0 }
     }
 
     public init(
@@ -257,6 +264,7 @@ public actor ClementineConnection {
     private func use(_ channel: MessageChannel) {
         self.channel = channel
         resolvedEndpointLock.withLock { $0 = channel.remoteEndpoint ?? endpoint }
+        encryptedLock.withLock { $0 = channel.isEncrypted }
         lastHeard = .now
     }
 

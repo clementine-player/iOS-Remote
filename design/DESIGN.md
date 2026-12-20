@@ -345,6 +345,12 @@ From the Connection sheet board. Opened from the ConnectionChip.
 
 - A 56 pt round tile with the computer glyph, "Clementine on *host*", and "Connected" in `primary`
   with a check.
+- Whether the connection is encrypted, in its own section: `lock.fill` in `primary`, **Encrypted**
+  and "Paired with *host*. Nothing else on your network can read or change what's sent." The
+  ConnectionChip shows a small `lock.fill` after the host's name too. With testing features, until
+  pairing is released, the section also says when it isn't: `lock.open`, **Not encrypted**, and
+  either a **Pair** button (Clementine offers encryption: disconnects and opens pairing by words for
+  that Clementine) or a line asking to update Clementine. The same in the Android client.
 - Facts: Address ("192.168.1.20 · port 5500"), Clementine version, Connected for (hh:mm:ss, live),
   Data (sent / received and the average rate, live).
 - Actions: Switch Clementine (disconnects and shows Connect), Settings, Disconnect.

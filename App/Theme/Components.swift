@@ -260,6 +260,7 @@ struct ConnectionChip: View {
 
     var body: some View {
         let online = session.status == .connected
+        let encrypted = online && session.encryption == .encrypted
         Button {
             model.isConnectionSheetPresented = true
         } label: {
@@ -271,12 +272,25 @@ struct ConnectionChip: View {
                     .lineLimit(1)
                     .frame(maxWidth: 160)
                     .fixedSize()
+                if encrypted {
+                    Image(systemName: "lock.fill")
+                        .font(.caption)
+                        .foregroundStyle(Palette.primary)
+                        .accessibilityIdentifier("chipLock")
+                }
             }
             .padding(.horizontal, 4)
             .foregroundStyle(online ? Palette.onSurface : Palette.onErrorContainer)
         }
         .tint(online ? nil : Palette.errorContainer)
-        .accessibilityLabel(online ? "Clementine on \(session.computerName)" : "Reconnecting to Clementine")
+        .accessibilityLabel(
+            encrypted
+                ? String(
+                    localized: "Clementine on \(session.computerName), encrypted",
+                    comment: "For screen readers: the button at the top of the screen with the name of the computer Clementine is on, while the connection is encrypted. The placeholder is the computer's name or address.")
+                : online
+                ? String(localized: "Clementine on \(session.computerName)")
+                : String(localized: "Reconnecting to Clementine"))
         .accessibilityIdentifier("connectionChip")
     }
 }
