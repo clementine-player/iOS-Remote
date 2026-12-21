@@ -176,6 +176,17 @@ public struct PlayLogEntry: Sendable, Equatable {
 /// want which songs, and plays made on the phone. Every row belongs to one Clementine, by
 /// server_id, so another Clementine's songs are kept apart. A song is stored once however many
 /// rules want it. The same tables as the Android client's.
+/// How the phone answered a change from Clementine, and the rule it was for.
+public struct AppliedEdit: Sendable, Equatable {
+    public var outcome: Pb_Remote_SyncEditOutcome
+    public var ruleID: String
+
+    public init(outcome: Pb_Remote_SyncEditOutcome, ruleID: String) {
+        self.outcome = outcome
+        self.ruleID = ruleID
+    }
+}
+
 public actor SyncStore {
     private let database: Database
 
@@ -222,7 +233,30 @@ public actor SyncStore {
                 throw error
             }
         }
+        if version < 3 {
+            try database.execute("BEGIN")
+            do {
+                // Changes from Clementine the phone has answered, so that one sent again gets the
+                // same answer.
+                try database.execute("""
+                    CREATE TABLE applied_edits (
+                      edit_id TEXT PRIMARY KEY,
+                      server_id TEXT NOT NULL,
+                      outcome INTEGER NOT NULL,
+                      rule_id TEXT NOT NULL,
+                      answered_at INTEGER NOT NULL)
+                    """)
+                try database.execute("PRAGMA user_version = 3")
+                try database.execute("COMMIT")
+            } catch {
+                try? database.execute("ROLLBACK")
+                throw error
+            }
+        }
     }
+
+    /// How many answers to changes from Clementine are remembered.
+    public static let maxAppliedEdits = 500
 
     private static let schema = """
         CREATE TABLE rules (
@@ -333,6 +367,51 @@ public actor SyncStore {
         try database.rows(
             "SELECT id, \(Self.ruleColumns), rule_id, revision FROM rules WHERE id = ?", [.integer(id)]
         ).first.map(Self.rule)
+    }
+
+    /// The rule Clementine knows as `ruleID`, for `serverID`.
+    public func rule(serverID: String, ruleID: String) throws -> SyncRule? {
+        try database.rows(
+            "SELECT id, \(Self.ruleColumns), rule_id, revision FROM rules WHERE server_id = ? AND rule_id = ?",
+            [.text(serverID), .text(ruleID)]
+        ).first.map(Self.rule)
+    }
+
+    // MARK: Changes from Clementine
+
+    /// How the phone answered the change from Clementine `editID`, if it has.
+    public func appliedEdit(serverID: String, editID: String) throws -> AppliedEdit? {
+        try database.rows(
+            "SELECT outcome, rule_id FROM applied_edits WHERE server_id = ? AND edit_id = ?",
+            [.text(serverID), .text(editID)]
+        ).first.map {
+            AppliedEdit(outcome: Self.enumValue($0[0]) ?? .unspecified, ruleID: $0[1].text ?? "")
+        }
+    }
+
+    /// Remembers how the phone answered the change `editID`, keeping the `maxAppliedEdits`
+    /// answered last.
+    public func rememberEdit(serverID: String, editID: String, _ edit: AppliedEdit, answeredAt: Date) throws {
+        try database.execute("BEGIN")
+        do {
+            try database.run(
+                """
+                INSERT OR REPLACE INTO applied_edits (edit_id, server_id, outcome, rule_id, answered_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                [.text(editID), .text(serverID), .integer(Int64(edit.outcome.rawValue)), .text(edit.ruleID),
+                 .integer(Self.milliseconds(answeredAt))])
+            try database.run(
+                """
+                DELETE FROM applied_edits WHERE rowid NOT IN
+                  (SELECT rowid FROM applied_edits ORDER BY answered_at DESC, rowid DESC LIMIT ?)
+                """,
+                [.integer(Int64(Self.maxAppliedEdits))])
+            try database.execute("COMMIT")
+        } catch {
+            try? database.execute("ROLLBACK")
+            throw error
+        }
     }
 
     // MARK: Songs

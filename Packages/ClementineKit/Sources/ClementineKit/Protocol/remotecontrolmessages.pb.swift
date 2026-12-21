@@ -156,10 +156,14 @@ public nonisolated enum Pb_Remote_MsgType: Int, SwiftProtobuf.Enum, Swift.CaseIt
   /// Behind SERVER_FEATURE_SYNC_STATE.
   case reportSyncState = 383
 
+  /// Behind SERVER_FEATURE_SYNC_EDITS.
+  case reportSyncEditsResult = 384
+
   /// Server -> client
   case syncSources = 390
   case syncManifest = 391
   case reportPlaysResult = 392
+  case syncEdits = 393
 
   /// The library's smart playlists, behind SERVER_FEATURE_SMART_PLAYLISTS.
   /// Client -> server
@@ -317,6 +321,11 @@ public nonisolated enum Pb_Remote_ServerFeature: Int, SwiftProtobuf.Enum, Swift.
   /// what it keeps. Only over TLS with a device identity, as
   /// SERVER_FEATURE_SYNC.
   case syncState = 8
+
+  /// The server may send SYNC_EDITS, to a client whose REPORT_SYNC_STATE says
+  /// it takes them (CLIENT_SYNC_FEATURE_EDITS). Only over TLS with a device
+  /// identity, as SERVER_FEATURE_SYNC.
+  case syncEdits = 9
 
   public init() {
     self = .unspecified
@@ -717,6 +726,62 @@ public nonisolated enum Pb_Remote_SyncItemHold: Int, SwiftProtobuf.Enum, Swift.C
 
   /// Pinned by the user, so it stays when no rule wants it.
   case pinned = 2
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// What a client can do with what it keeps, beyond reporting it.
+public nonisolated enum Pb_Remote_ClientSyncFeature: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// Takes SYNC_EDITS, and answers with REPORT_SYNC_EDITS_RESULT.
+  case edits = 1
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+public nonisolated enum Pb_Remote_SyncEditKind: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// Keep a new source: rule has its source_id, title, kind and settings.
+  case addRule = 1
+
+  /// Change how rule_id refreshes and how much it keeps: rule has refresh,
+  /// refresh_interval_hours, refresh_after_percent, limit_items and
+  /// limit_bytes. Its source stays the same.
+  case changeRule = 2
+
+  /// Stop keeping rule_id, as removing it on the client does.
+  case removeRule = 3
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+public nonisolated enum Pb_Remote_SyncEditOutcome: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+  case applied = 1
+
+  /// Not applied: the rule changed on the client since the server saw it.
+  case changedOnClient = 2
+
+  /// Not applied: the client no longer has the rule.
+  case ruleGone = 3
+
+  /// Not applied: the client already keeps the source being added.
+  case alreadyKept = 4
+
+  /// Not applied: the edit doesn't make sense to the client, such as an
+  /// unknown kind or a missing field.
+  case refused = 5
 
   public init() {
     self = .unspecified
@@ -3974,11 +4039,153 @@ public nonisolated struct Pb_Remote_RequestReportSyncState: Sendable {
   /// Clears the value of `storage`. Subsequent reads from it will return its default value.
   public mutating func clearStorage() {self._storage = nil}
 
+  public var features: [Pb_Remote_ClientSyncFeature] = []
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _storage: Pb_Remote_SyncStorage? = nil
+}
+
+public nonisolated struct Pb_Remote_SyncEdit: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Made by the server: "edit_" and a UUID. The client answers an edit it
+  /// has already applied, such as one sent again after the connection dropped
+  /// before its answer arrived, with the same outcome, and doesn't apply it
+  /// twice.
+  public var editID: String {
+    get {_editID ?? String()}
+    set {_editID = newValue}
+  }
+  /// Returns true if `editID` has been explicitly set.
+  public var hasEditID: Bool {self._editID != nil}
+  /// Clears the value of `editID`. Subsequent reads from it will return its default value.
+  public mutating func clearEditID() {self._editID = nil}
+
+  public var kind: Pb_Remote_SyncEditKind {
+    get {_kind ?? .unspecified}
+    set {_kind = newValue}
+  }
+  /// Returns true if `kind` has been explicitly set.
+  public var hasKind: Bool {self._kind != nil}
+  /// Clears the value of `kind`. Subsequent reads from it will return its default value.
+  public mutating func clearKind() {self._kind = nil}
+
+  /// For changing and removing: the rule, and its revision when the server
+  /// last saw it. The client doesn't apply the edit if the rule's revision has
+  /// changed since.
+  public var ruleID: String {
+    get {_ruleID ?? String()}
+    set {_ruleID = newValue}
+  }
+  /// Returns true if `ruleID` has been explicitly set.
+  public var hasRuleID: Bool {self._ruleID != nil}
+  /// Clears the value of `ruleID`. Subsequent reads from it will return its default value.
+  public mutating func clearRuleID() {self._ruleID = nil}
+
+  public var baseRevision: Int64 {
+    get {_baseRevision ?? 0}
+    set {_baseRevision = newValue}
+  }
+  /// Returns true if `baseRevision` has been explicitly set.
+  public var hasBaseRevision: Bool {self._baseRevision != nil}
+  /// Clears the value of `baseRevision`. Subsequent reads from it will return its default value.
+  public mutating func clearBaseRevision() {self._baseRevision = nil}
+
+  /// For adding and changing. rule_id, revision, last_synced_msec and
+  /// item_keys are unset.
+  public var rule: Pb_Remote_SyncRuleState {
+    get {_rule ?? Pb_Remote_SyncRuleState()}
+    set {_rule = newValue}
+  }
+  /// Returns true if `rule` has been explicitly set.
+  public var hasRule: Bool {self._rule != nil}
+  /// Clears the value of `rule`. Subsequent reads from it will return its default value.
+  public mutating func clearRule() {self._rule = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _editID: String? = nil
+  fileprivate var _kind: Pb_Remote_SyncEditKind? = nil
+  fileprivate var _ruleID: String? = nil
+  fileprivate var _baseRevision: Int64? = nil
+  fileprivate var _rule: Pb_Remote_SyncRuleState? = nil
+}
+
+/// SYNC_EDITS: in the order they were made.
+public nonisolated struct Pb_Remote_ResponseSyncEdits: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var edits: [Pb_Remote_SyncEdit] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+}
+
+public nonisolated struct Pb_Remote_SyncEditResult: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var editID: String {
+    get {_editID ?? String()}
+    set {_editID = newValue}
+  }
+  /// Returns true if `editID` has been explicitly set.
+  public var hasEditID: Bool {self._editID != nil}
+  /// Clears the value of `editID`. Subsequent reads from it will return its default value.
+  public mutating func clearEditID() {self._editID = nil}
+
+  public var outcome: Pb_Remote_SyncEditOutcome {
+    get {_outcome ?? .unspecified}
+    set {_outcome = newValue}
+  }
+  /// Returns true if `outcome` has been explicitly set.
+  public var hasOutcome: Bool {self._outcome != nil}
+  /// Clears the value of `outcome`. Subsequent reads from it will return its default value.
+  public mutating func clearOutcome() {self._outcome = nil}
+
+  /// The rule the edit applied to, or, when adding, the one the client made
+  /// or already had.
+  public var ruleID: String {
+    get {_ruleID ?? String()}
+    set {_ruleID = newValue}
+  }
+  /// Returns true if `ruleID` has been explicitly set.
+  public var hasRuleID: Bool {self._ruleID != nil}
+  /// Clears the value of `ruleID`. Subsequent reads from it will return its default value.
+  public mutating func clearRuleID() {self._ruleID = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _editID: String? = nil
+  fileprivate var _outcome: Pb_Remote_SyncEditOutcome? = nil
+  fileprivate var _ruleID: String? = nil
+}
+
+/// REPORT_SYNC_EDITS_RESULT: one result for each edit in the SYNC_EDITS it
+/// answers.
+public nonisolated struct Pb_Remote_RequestReportSyncEditsResult: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var results: [Pb_Remote_SyncEditResult] = []
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
 }
 
 /// A song played on the client while it wasn't connected.
@@ -4183,7 +4390,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // methods supported on all messages.
 
   public var version: Int32 {
-    get {_storage._version ?? 25}
+    get {_storage._version ?? 26}
     set {_uniqueStorage()._version = newValue}
   }
   /// Returns true if `version` has been explicitly set.
@@ -4762,6 +4969,24 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   /// Clears the value of `requestReportSyncState`. Subsequent reads from it will return its default value.
   public mutating func clearRequestReportSyncState() {_uniqueStorage()._requestReportSyncState = nil}
 
+  public var responseSyncEdits: Pb_Remote_ResponseSyncEdits {
+    get {_storage._responseSyncEdits ?? Pb_Remote_ResponseSyncEdits()}
+    set {_uniqueStorage()._responseSyncEdits = newValue}
+  }
+  /// Returns true if `responseSyncEdits` has been explicitly set.
+  public var hasResponseSyncEdits: Bool {_storage._responseSyncEdits != nil}
+  /// Clears the value of `responseSyncEdits`. Subsequent reads from it will return its default value.
+  public mutating func clearResponseSyncEdits() {_uniqueStorage()._responseSyncEdits = nil}
+
+  public var requestReportSyncEditsResult: Pb_Remote_RequestReportSyncEditsResult {
+    get {_storage._requestReportSyncEditsResult ?? Pb_Remote_RequestReportSyncEditsResult()}
+    set {_uniqueStorage()._requestReportSyncEditsResult = newValue}
+  }
+  /// Returns true if `requestReportSyncEditsResult` has been explicitly set.
+  public var hasRequestReportSyncEditsResult: Bool {_storage._requestReportSyncEditsResult != nil}
+  /// Clears the value of `requestReportSyncEditsResult`. Subsequent reads from it will return its default value.
+  public mutating func clearRequestReportSyncEditsResult() {_uniqueStorage()._requestReportSyncEditsResult = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -4774,7 +4999,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
 fileprivate nonisolated let _protobuf_package = "pb.remote"
 
 nonisolated extension Pb_Remote_MsgType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{2}\u{7}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{2}\u{8}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{1}REPORT_SYNC_EDITS_RESULT\0\u{2}\u{6}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{1}SYNC_EDITS\0\u{2}\u{7}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0")
 }
 
 nonisolated extension Pb_Remote_EngineState: SwiftProtobuf._ProtoNameProviding {
@@ -4802,7 +5027,7 @@ nonisolated extension Pb_Remote_GlobalSearchStatus: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension Pb_Remote_ServerFeature: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0\u{1}SERVER_FEATURE_SYNC_EDITS\0")
 }
 
 nonisolated extension Pb_Remote_RendererFeature: SwiftProtobuf._ProtoNameProviding {
@@ -4887,6 +5112,18 @@ nonisolated extension Pb_Remote_SyncRefresh: SwiftProtobuf._ProtoNameProviding {
 
 nonisolated extension Pb_Remote_SyncItemHold: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNC_ITEM_HOLD_UNSPECIFIED\0\u{1}SYNC_ITEM_HOLD_RULES\0\u{1}SYNC_ITEM_HOLD_PINNED\0")
+}
+
+nonisolated extension Pb_Remote_ClientSyncFeature: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0CLIENT_SYNC_FEATURE_UNSPECIFIED\0\u{1}CLIENT_SYNC_FEATURE_EDITS\0")
+}
+
+nonisolated extension Pb_Remote_SyncEditKind: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNC_EDIT_KIND_UNSPECIFIED\0\u{1}SYNC_EDIT_KIND_ADD_RULE\0\u{1}SYNC_EDIT_KIND_CHANGE_RULE\0\u{1}SYNC_EDIT_KIND_REMOVE_RULE\0")
+}
+
+nonisolated extension Pb_Remote_SyncEditOutcome: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SYNC_EDIT_OUTCOME_UNSPECIFIED\0\u{1}SYNC_EDIT_OUTCOME_APPLIED\0\u{1}SYNC_EDIT_OUTCOME_CHANGED_ON_CLIENT\0\u{1}SYNC_EDIT_OUTCOME_RULE_GONE\0\u{1}SYNC_EDIT_OUTCOME_ALREADY_KEPT\0\u{1}SYNC_EDIT_OUTCOME_REFUSED\0")
 }
 
 nonisolated extension Pb_Remote_PlayOutcome: SwiftProtobuf._ProtoNameProviding {
@@ -8308,7 +8545,7 @@ nonisolated extension Pb_Remote_SyncStorage: SwiftProtobuf.Message, SwiftProtobu
 
 nonisolated extension Pb_Remote_RequestReportSyncState: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RequestReportSyncState"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}rules\0\u{1}items\0\u{1}storage\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}rules\0\u{1}items\0\u{1}storage\0\u{1}features\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -8319,6 +8556,7 @@ nonisolated extension Pb_Remote_RequestReportSyncState: SwiftProtobuf.Message, S
       case 1: try { try decoder.decodeRepeatedMessageField(value: &self.rules) }()
       case 2: try { try decoder.decodeRepeatedMessageField(value: &self.items) }()
       case 3: try { try decoder.decodeSingularMessageField(value: &self._storage) }()
+      case 4: try { try decoder.decodeRepeatedEnumField(value: &self.features) }()
       default: break
       }
     }
@@ -8338,6 +8576,9 @@ nonisolated extension Pb_Remote_RequestReportSyncState: SwiftProtobuf.Message, S
     try { if let v = self._storage {
       try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
     } }()
+    if !self.features.isEmpty {
+      try visitor.visitRepeatedEnumField(value: self.features, fieldNumber: 4)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -8345,6 +8586,165 @@ nonisolated extension Pb_Remote_RequestReportSyncState: SwiftProtobuf.Message, S
     if lhs.rules != rhs.rules {return false}
     if lhs.items != rhs.items {return false}
     if lhs._storage != rhs._storage {return false}
+    if lhs.features != rhs.features {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_SyncEdit: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncEdit"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}edit_id\0\u{1}kind\0\u{3}rule_id\0\u{3}base_revision\0\u{1}rule\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._editID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self._kind) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._ruleID) }()
+      case 4: try { try decoder.decodeSingularInt64Field(value: &self._baseRevision) }()
+      case 5: try { try decoder.decodeSingularMessageField(value: &self._rule) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._editID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._kind {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._ruleID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._baseRevision {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._rule {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_SyncEdit, rhs: Pb_Remote_SyncEdit) -> Bool {
+    if lhs._editID != rhs._editID {return false}
+    if lhs._kind != rhs._kind {return false}
+    if lhs._ruleID != rhs._ruleID {return false}
+    if lhs._baseRevision != rhs._baseRevision {return false}
+    if lhs._rule != rhs._rule {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_ResponseSyncEdits: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResponseSyncEdits"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}edits\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.edits) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.edits.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.edits, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_ResponseSyncEdits, rhs: Pb_Remote_ResponseSyncEdits) -> Bool {
+    if lhs.edits != rhs.edits {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_SyncEditResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".SyncEditResult"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}edit_id\0\u{1}outcome\0\u{3}rule_id\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._editID) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self._outcome) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._ruleID) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._editID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._outcome {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._ruleID {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_SyncEditResult, rhs: Pb_Remote_SyncEditResult) -> Bool {
+    if lhs._editID != rhs._editID {return false}
+    if lhs._outcome != rhs._outcome {return false}
+    if lhs._ruleID != rhs._ruleID {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_RequestReportSyncEditsResult: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestReportSyncEditsResult"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}results\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.results) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    if !self.results.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.results, fieldNumber: 1)
+    }
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_RequestReportSyncEditsResult, rhs: Pb_Remote_RequestReportSyncEditsResult) -> Bool {
+    if lhs.results != rhs.results {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -8558,7 +8958,7 @@ nonisolated extension Pb_Remote_ResponsePaired: SwiftProtobuf.Message, SwiftProt
 
 nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Message"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0\u{3}response_sync_edits\0\u{3}request_report_sync_edits_result\0")
 
   fileprivate class _StorageClass {
     var _version: Int32? = nil
@@ -8625,6 +9025,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
     var _requestPair: Pb_Remote_RequestPair? = nil
     var _responsePaired: Pb_Remote_ResponsePaired? = nil
     var _requestReportSyncState: Pb_Remote_RequestReportSyncState? = nil
+    var _responseSyncEdits: Pb_Remote_ResponseSyncEdits? = nil
+    var _requestReportSyncEditsResult: Pb_Remote_RequestReportSyncEditsResult? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -8699,6 +9101,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       _requestPair = source._requestPair
       _responsePaired = source._responsePaired
       _requestReportSyncState = source._requestReportSyncState
+      _responseSyncEdits = source._responseSyncEdits
+      _requestReportSyncEditsResult = source._requestReportSyncEditsResult
     }
   }
 
@@ -8781,6 +9185,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         case 84: try { try decoder.decodeSingularMessageField(value: &_storage._requestPair) }()
         case 85: try { try decoder.decodeSingularMessageField(value: &_storage._responsePaired) }()
         case 86: try { try decoder.decodeSingularMessageField(value: &_storage._requestReportSyncState) }()
+        case 87: try { try decoder.decodeSingularMessageField(value: &_storage._responseSyncEdits) }()
+        case 88: try { try decoder.decodeSingularMessageField(value: &_storage._requestReportSyncEditsResult) }()
         default: break
         }
       }
@@ -8985,6 +9391,12 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._requestReportSyncState {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 86)
       } }()
+      try { if let v = _storage._responseSyncEdits {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 87)
+      } }()
+      try { if let v = _storage._requestReportSyncEditsResult {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 88)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -9058,6 +9470,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._requestPair != rhs_storage._requestPair {return false}
         if _storage._responsePaired != rhs_storage._responsePaired {return false}
         if _storage._requestReportSyncState != rhs_storage._requestReportSyncState {return false}
+        if _storage._responseSyncEdits != rhs_storage._responseSyncEdits {return false}
+        if _storage._requestReportSyncEditsResult != rhs_storage._requestReportSyncEditsResult {return false}
         return true
       }
       if !storagesAreEqual {return false}

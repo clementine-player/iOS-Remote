@@ -342,6 +342,62 @@ struct SyncerTests {
         session.disconnect()
     }
 
+    @Test func appliesChangesFromClementineAndAnswersThem() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respondLikeClementine(
+            extra: [Self.syncingInfo(allowDownloads: false, features: [.sync, .syncState, .syncEdits])])
+        let store = try SyncStore(url: nil)
+        let id = try await store.addRule(
+            SyncRule(serverID: Self.server, sourceID: "playlist/1", title: "Playlist 1", kind: .playlist, refreshPolicy: .onConnect))
+        let rule = try #require(try await store.rule(id: id))
+        let session = RemoteSession()
+        let syncer = Syncer(session: session, store: store, folder: FileManager.default.temporaryDirectory)
+        session.connect(to: clementine.endpoint, authCode: 0)
+
+        // It says it takes changes.
+        try await eventually { clementine.received.contains { $0.type == .reportSyncState } }
+        let first = try #require(clementine.received.first { $0.type == .reportSyncState }).requestReportSyncState
+        #expect(first.features == [.edits])
+
+        await clementine.broadcast(RemoteMessage(.syncEdits) {
+            var edit = Pb_Remote_SyncEdit()
+            edit.editID = "edit_1"
+            edit.kind = .removeRule
+            edit.ruleID = rule.ruleID
+            edit.baseRevision = rule.revision
+            $0.responseSyncEdits.edits = [edit]
+        })
+
+        try await eventually { clementine.received.contains { $0.type == .reportSyncEditsResult } }
+        let answer = try #require(clementine.received.first { $0.type == .reportSyncEditsResult })
+        #expect(answer.requestReportSyncEditsResult.results.map(\.editID) == ["edit_1"])
+        #expect(answer.requestReportSyncEditsResult.results.map(\.outcome) == [.applied])
+        #expect(answer.requestReportSyncEditsResult.results.map(\.ruleID) == [rule.ruleID])
+        // Then what it keeps now.
+        try await eventually {
+            clementine.received.filter { $0.type == .reportSyncState }.contains { $0.requestReportSyncState.rules.isEmpty }
+        }
+        #expect(try await store.rules(serverID: Self.server).isEmpty)
+        _ = syncer
+        session.disconnect()
+    }
+
+    @Test func doesntSayItTakesChangesToAnOlderClementine() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respondLikeClementine(extra: [Self.syncingInfo(allowDownloads: false, features: [.sync, .syncState])])
+        let session = RemoteSession()
+        let syncer = Syncer(session: session, store: try SyncStore(url: nil), folder: FileManager.default.temporaryDirectory)
+        session.connect(to: clementine.endpoint, authCode: 0)
+
+        try await eventually { clementine.received.contains { $0.type == .reportSyncState } }
+        let report = try #require(clementine.received.first { $0.type == .reportSyncState }).requestReportSyncState
+        #expect(report.features.isEmpty)
+        _ = syncer
+        session.disconnect()
+    }
+
     @Test func doesntSyncWhenClementineWontLetThePhoneDownload() async throws {
         let clementine = try await FakeClementine()
         defer { clementine.stop() }
