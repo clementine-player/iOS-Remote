@@ -14,23 +14,28 @@ public struct Syncing: Sendable, Equatable {
     public var downloadsAllowed = false
     /// Whether Clementine keeps what the phone reports it keeps (SERVER_FEATURE_SYNC_STATE).
     public var reportsState = false
+    /// Whether Clementine can change the phone's rules (SERVER_FEATURE_SYNC_EDITS): it sends
+    /// changes made in its Devices tab while the phone is connected.
+    public var takesEdits = false
 
     public var available: Bool { supported && downloadsAllowed }
 
     public init(
-        supported: Bool = false, serverID: String = "", downloadsAllowed: Bool = false, reportsState: Bool = false
+        supported: Bool = false, serverID: String = "", downloadsAllowed: Bool = false, reportsState: Bool = false,
+        takesEdits: Bool = false
     ) {
         self.supported = supported
         self.serverID = serverID
         self.downloadsAllowed = downloadsAllowed
         self.reportsState = reportsState
+        self.takesEdits = takesEdits
     }
 
     init(_ info: Pb_Remote_ResponseClementineInfo) {
         self.init(
             supported: TestingFeatures.enabled && info.features.contains(.sync) && !info.serverID.isEmpty,
             serverID: info.serverID, downloadsAllowed: info.allowDownloads,
-            reportsState: info.features.contains(.syncState))
+            reportsState: info.features.contains(.syncState), takesEdits: info.features.contains(.syncEdits))
     }
 }
 
@@ -139,6 +144,10 @@ public final class Syncer {
 
     private func handle(_ message: RemoteMessage) {
         manifests.handle(message)
+        if message.type == .syncEdits {
+            applyEdits(message.responseSyncEdits.edits)
+            return
+        }
         // Clementine says what it can do each time the app connects.
         guard message.type == .info else { return }
         if let onlyServerID, session.syncing.serverID != onlyServerID { return }
@@ -263,6 +272,55 @@ public final class Syncer {
             self.status.results[ruleID] = nil
             await self.readKept()
             if wasRunning {
+                // It reports once it's done.
+                self.startSync()
+            } else {
+                await self.reportState(to: self.session)
+            }
+        }
+    }
+
+    /// Applies changes to the rules made in the Clementine connected, answers them, and tells it
+    /// what the phone keeps now. Then syncs, if a rule was added or changed.
+    private func applyEdits(_ edits: [Pb_Remote_SyncEdit]) {
+        let syncing = session.syncing
+        guard syncing.supported, syncing.takesEdits, !edits.isEmpty, let store else { return }
+        if let onlyServerID, syncing.serverID != onlyServerID { return }
+        enqueueMutation { [weak self] in
+            guard let self else { return }
+            // As remove(): a rule can't go while a sync has it.
+            let wasRunning = self.task != nil
+            if wasRunning {
+                self.stop()
+                await activeTaskValue()
+            }
+            let applied: AppliedEdits
+            do {
+                applied = try await store.applySyncEdits(serverID: syncing.serverID, edits: edits, now: Date())
+            } catch {
+                // Unanswered, so Clementine sends them again next time.
+                Self.logger.error("Failed to apply changes from Clementine: \(error.localizedDescription, privacy: .public)")
+                if wasRunning { self.startSync() }
+                return
+            }
+            for rule in applied.removed {
+                self.status.results[rule.id] = nil
+            }
+            if !applied.removed.isEmpty {
+                do {
+                    _ = try await SyncEngine.removeUnwanted(store: store, serverID: syncing.serverID, folder: self.folder)
+                } catch {
+                    Self.logger.error("Failed to remove unwanted songs: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            await self.readKept()
+            guard self.session.syncing.serverID == syncing.serverID,
+                  self.session.status == .connected || self.session.status == .downloadingData
+            else { return }
+            self.session.send(RemoteMessage(.reportSyncEditsResult) {
+                $0.requestReportSyncEditsResult.results = applied.results
+            })
+            if wasRunning || applied.needsSync {
                 // It reports once it's done.
                 self.startSync()
             } else {
@@ -460,7 +518,12 @@ public final class Syncer {
         guard session.syncing.serverID == syncing.serverID,
               session.status == .connected || session.status == .downloadingData
         else { return }
-        session.send(RemoteMessage(.reportSyncState) { $0.requestReportSyncState = state })
+        var report = state
+        // Only the app's own connection applies changes, not a background sync's.
+        if syncing.takesEdits, session === self.session {
+            report.features.append(.edits)
+        }
+        session.send(RemoteMessage(.reportSyncState) { $0.requestReportSyncState = report })
     }
 
     private func show(_ now: SyncProgress, for ruleID: Int64) {

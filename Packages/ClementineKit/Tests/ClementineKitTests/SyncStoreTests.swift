@@ -234,7 +234,8 @@ struct SyncStoreTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: "Sync.db")
 
-        // A store as version 1 left it: rules without ids or revisions.
+        // A store as version 1 left it: rules without ids or revisions, and no answers to changes
+        // from Clementine.
         let first = try await SyncStore(url: url).addRule(rule("playlist/1"))
         let second = try await SyncStore(url: url).addRule(rule("playlist/2"))
         do {
@@ -244,6 +245,7 @@ struct SyncStoreTests {
                 DROP INDEX rules_by_rule_id;
                 ALTER TABLE rules DROP COLUMN rule_id;
                 ALTER TABLE rules DROP COLUMN revision;
+                DROP TABLE applied_edits;
                 PRAGMA user_version = 1;
                 """)
         }
@@ -253,5 +255,6 @@ struct SyncStoreTests {
         #expect(rules.map(\.sourceID) == ["playlist/1", "playlist/2"])
         #expect(rules.allSatisfy { $0.ruleID.hasPrefix("rule_") && $0.revision == 1 })
         #expect(rules[0].ruleID != rules[1].ruleID)
+        #expect(try await store.appliedEdit(serverID: "server", editID: "edit_1") == nil)
     }
 }

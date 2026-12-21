@@ -86,7 +86,7 @@ struct SyncStateTests {
         let read = try RemoteMessage(serializedBytes: try message.serializedData())
 
         #expect(read.type == .reportSyncState)
-        #expect(read.version == 25)
+        #expect(read.version == RemoteProtocol.version)
         #expect(read.requestReportSyncState == state)
         #expect(read.requestReportSyncState.rules[0].refresh == .afterListening)
         #expect(read.requestReportSyncState.rules[0].refreshAfterPercent == 80)
