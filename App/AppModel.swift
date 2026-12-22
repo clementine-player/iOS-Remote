@@ -42,6 +42,8 @@ final class AppModel {
     /// The playlist picked in the queue, if any.
     var selectedPlaylistID: Int32?
     var isPlayerPresented = false
+    /// The screen in select mode, if any, whose bar takes the mini player's place.
+    var selectingScreen: UUID?
     var isConnectionSheetPresented = false
     var isOutputSheetPresented = false
     var isPlayFromSheetPresented = false

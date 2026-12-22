@@ -86,6 +86,7 @@ struct QueueView: View {
             .navigationSubtitle(summary)
             .searchable(text: $filter, placement: .navigationBarDrawer, prompt: "Search this playlist")
             .environment(\.editMode, $editMode)
+            .hidesTabBar(whileSelecting: editMode.isEditing)
             .toolbar { toolbar }
             .newPlaylistAlert(isPresented: $isNamingPlaylist) { name in
                 Task {
@@ -206,8 +207,7 @@ struct QueueView: View {
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 let selected = songs.filter { selection.contains($0.index) }
-                Text("\(selected.count) selected")
-                    .textStyle(.bodyMedium)
+                SelectedCount(count: selected.count)
                 Spacer()
                 Button("Play", systemImage: "play.fill") {
                     if let first = selected.first {

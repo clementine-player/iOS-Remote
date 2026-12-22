@@ -35,7 +35,7 @@ struct MainView: View {
                     }
             }
         }
-        .tabViewBottomAccessory {
+        .bottomAccessory(isEnabled: model.selectingScreen == nil) {
             MiniPlayer {
                 model.isPlayerPresented = true
             }

@@ -41,6 +41,7 @@
 		7232C827CCBC7AADD14B8A97 /* ClementineWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 364851AE9A1126E4A11B1469 /* ClementineWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		75DCA0189DBE9F29A91DB6FA /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = F7E61E6A94D6460624E6123E /* PrivacyInfo.xcprivacy */; };
 		761C4231EA060F078910BF81 /* DownloadsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473DE02F14A3512CD1127FB /* DownloadsModel.swift */; };
+		78DBBEEFE14F2B7B938DF4AC /* SelectMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B171B6C46E82ED22B313510 /* SelectMode.swift */; };
 		7C46FDA32AED5185B312868F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 8231CF7038EDE553E2AC1660 /* Localizable.xcstrings */; };
 		8337C9D440F6AFBDF803EC32 /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9B3C025F4213A8DA1AFDBF /* NetworkMonitor.swift */; };
 		8BC16A794293F5B9E10598BF /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0CF9A7519C0E1D02B75CB8 /* Components.swift */; };
@@ -141,6 +142,7 @@
 		1E799EAA26048F3E7A685A1E /* ConnectView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectView.swift; sourceTree = "<group>"; };
 		216338887AAE5E1DC3F81FD0 /* ConnectUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectUITests.swift; sourceTree = "<group>"; };
 		275DDCC3A769C5E570362F65 /* ClementineWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClementineWidget.swift; sourceTree = "<group>"; };
+		2B171B6C46E82ED22B313510 /* SelectMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SelectMode.swift; sourceTree = "<group>"; };
 		325DF06B37A9ED9447D1F0EA /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
 		364851AE9A1126E4A11B1469 /* ClementineWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = ClementineWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		3FA68FFC1E32BF4A71DE0743 /* BrowseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowseViews.swift; sourceTree = "<group>"; };
@@ -389,6 +391,7 @@
 				CDE1EF3679BD4471AAFEF2A2 /* CrashReporting.swift */,
 				FA022D6110999DDCC5895808 /* FoldReader.swift */,
 				AE9B3C025F4213A8DA1AFDBF /* NetworkMonitor.swift */,
+				2B171B6C46E82ED22B313510 /* SelectMode.swift */,
 				468183AFD2E06A2AAA047535 /* Toast.swift */,
 				C4D0E12EF32CE14014407139 /* VolumeButtons.swift */,
 			);
@@ -799,6 +802,7 @@
 				B8EC98BE34CAFE2B40D01CE0 /* SearchModel.swift in Sources */,
 				966C61688B26C962744DD318 /* SearchResultsViews.swift in Sources */,
 				D7EBC5574BEE449B6894CAC1 /* SearchView.swift in Sources */,
+				78DBBEEFE14F2B7B938DF4AC /* SelectMode.swift in Sources */,
 				DF7E75F26D11DC8C8C821618 /* SettingsView.swift in Sources */,
 				4BD2396847EB8FE9C5A85B4B /* SharedState.swift in Sources */,
 				F654C2A83CDAA6826BF57BF4 /* SongDetailsView.swift in Sources */,
