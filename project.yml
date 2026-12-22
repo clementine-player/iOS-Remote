@@ -98,7 +98,10 @@ targets:
           - _clementine._tcp
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        ITSAppUsesNonExemptEncryption: false
+        # The app statically links OpenSSL for TLS 1.3 with an external PSK, which Apple treats as
+        # standard encryption outside the OS (non-exempt). Add ITSEncryptionExportComplianceCode
+        # here once Apple approves the App Encryption Documentation in App Store Connect.
+        ITSAppUsesNonExemptEncryption: true
         # Remote streaming: Clementine's music keeps playing in the background, fetched over plain
         # HTTP from Clementine's media server on the local network. Processing: what's kept on the
         # phone is updated from Clementine in a background task (BackgroundSync).
