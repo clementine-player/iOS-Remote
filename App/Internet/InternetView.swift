@@ -205,6 +205,7 @@ private struct InternetHeader: View {
             }
             HStack(spacing: Metrics.space2) {
                 Button("Play", systemImage: "play.fill") { add(.playNow) }
+                    .labelStyle(FilledLabelStyle())
                     .buttonStyle(.borderedProminent)
                     .filledButtonTint()
                 Button("Add to playlist", systemImage: "plus") { add(.append) }

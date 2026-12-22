@@ -78,6 +78,29 @@ struct LibraryTests {
         #expect(songs.items[0].itemCount == nil)
     }
 
+    @Test func findsTheSongPlaying() async throws {
+        let library = try await SampleLibrary().store()
+        let debussy = try await library.level(below: nil, grouping: .artist, sorting: .ascending).items[1]
+        let songs = try await library.level(below: debussy, grouping: .artist, sorting: .ascending).items
+        func matching(_ url: String, _ title: String, isLocal: Bool = true) -> [String] {
+            var metadata = SongMetadata()
+            metadata.url = url
+            metadata.title = title
+            metadata.isLocal = isLocal
+            return songs.filter { $0.matches(Song(metadata)) }.map(\.value)
+        }
+        // As Clementine writes them: spaces and accents aren't escaped.
+        #expect(matching("file:///m/Debussy/01 Prélude.ogg", "Prélude") == ["Prélude"])
+        #expect(matching("file:///m/Debussy/02+Menuet.ogg", "Menuet") == ["Menuet"])
+        #expect(matching("file:///m/Debussy/01%20Pr%C3%A9lude.ogg", "Prélude") == ["Prélude"])
+        // Another track of the same file, as a cue sheet's are.
+        #expect(matching("file:///m/Debussy/02+Menuet.ogg", "Passepied").isEmpty)
+        // A stream's title is what's on.
+        #expect(matching("file:///m/Debussy/02+Menuet.ogg", "On air", isLocal: false) == ["Menuet"])
+        #expect(matching("", "Menuet").isEmpty)
+        #expect(!debussy.matches(Song(SongMetadata())))
+    }
+
     @Test func dropsUnavailableSongs() async throws {
         let library = try await SampleLibrary().store()
         let satie = try await library.level(below: nil, grouping: .artist, sorting: .ascending).items[2]

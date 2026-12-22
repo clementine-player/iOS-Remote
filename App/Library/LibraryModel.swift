@@ -110,7 +110,7 @@ final class LibraryModel {
         guard let urls = try? await store.songURLs(of: items, grouping: settings.libraryGrouping, sorting: settings.librarySorting),
               !urls.isEmpty, let playlist = await model.playlist(for: target) else { return }
         model.session.add(urls: urls, to: playlist.id, action: action)
-        model.showAdded(urls.count, to: playlist)
+        model.showAdded(urls.count, to: playlist, target: target)
     }
 
     /// The URLs of the songs [items] are or group.
@@ -194,7 +194,7 @@ final class LibrarySearch: SearchResults {
         let urls = await songURLs(of: items)
         guard !urls.isEmpty, let playlist = await model.playlist(for: target) else { return }
         model.session.add(urls: urls, to: playlist.id, action: action)
-        model.showAdded(urls.count, to: playlist)
+        model.showAdded(urls.count, to: playlist, target: target)
     }
 
     var download: (([BrowseItem]) async -> Void)? {

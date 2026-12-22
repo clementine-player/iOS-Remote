@@ -181,13 +181,25 @@ From the Library and Album boards. Clementine's library, copied to the phone.
   seven groupings), Sort (ascending / descending) and Update library.
 - `.searchable` (at the top level) searches the whole library as you type, matching as the
   Search tab does, and shows the results as it does, in sections (see Search). An artist or album
-  found opens to its albums or songs, with Add to playlist and Download.
+  found opens to its albums or songs, with Play, Add to playlist and Download.
 - Rows: artists (round `secondary-container` tile, person glyph), albums and years (disc glyph),
-  genres (note glyph), each with "*n* items"; songs as media rows with "artist / album".
-- Tapping a group pushes the level below. Its header: title, "*n* items", and **Add to playlist**
-  (filled) and **Download** (tonal) buttons for everything in it. Tapping a song adds it to the
-  playlist playing, and plays it if Clementine isn't playing, as double-clicking a song in
-  Clementine does by default.
+  genres (note glyph), each with "*n* items"; songs as media rows with "artist / album". The song
+  playing is marked as in the queue, here and in search results.
+- Tapping a group pushes the level below. Its header: title, "*n* items", and **Play** (filled),
+  **Add to playlist** (tonal) and **Download** (tonal, its icon only) buttons for everything in it.
+- Tapping a song does what **When I tap a song** in Settings says:
+  - **Play from here** (the default): plays the song and those after it in the list, on a playlist
+    of the phone's own, replacing what was on it. The playlist is called "Phone", and is created
+    the first time, or again once it's closed. The app remembers each Clementine's by its id and
+    name, and empties no other: a closed playlist's id can be given to the next one created, and
+    another phone's may have the same name. A Clementine before 1.4 can't create one, so the songs
+    go on the playlist playing.
+  - **Play from here in the current playlist**: adds the song and those after it to the playlist
+    playing, and plays it.
+  - **Add to the current playlist**: adds the song to the playlist playing, and plays it if
+    Clementine isn't playing, as double-clicking a song in Clementine does by default.
+- **Play** plays everything in the group from the first song: on the phone's playlist, or added to
+  the playlist playing when the setting is one of the two that use it.
 - **Add to playlist** adds to the playlist playing when tapped. Touched and held, it's a menu of
   every playlist, the one playing first, and **New playlist…**, which asks for a name, creates
   the playlist and adds to it. Search's Add to playlist works the same way.
@@ -240,8 +252,10 @@ From the Search board. Searches everything Clementine can search (library and in
   - **Stations:** internet radio (results that aren't files and have no album), with the provider's icon.
   - **Other matches:** songs that matched some other way, such as by genre, so none is lost.
 - The first four of each section, the best first, with **See All** for the rest. Tapping a song or
-  station adds it to the playlist playing, and plays it if Clementine isn't playing; an artist opens to its albums, and an album to its
-  songs, with Add to playlist and select mode as in the library. See All has select mode too.
+  station does what When I tap a song says (see Library), but with that one only, as the matches
+  after it have nothing to do with it. An artist opens to its albums, and an album to its songs,
+  with Play, Add to playlist and select mode as in the library; there, a song plays with those
+  after it. See All has select mode too.
 - "No results" and a first-run "Search your library and Clementine's internet services" message.
 
 ### Downloads (tab 5)
@@ -382,7 +396,7 @@ dark appearances, and are reached through `Color.clementine.*`.
 | `clementine-plum` | #af597d | same | the gradient's start |
 | `primary` | #9f3c09 | #ffb598 | accents: artist line, active toggles, seek bar, tint |
 | `on-primary` | #ffffff | #591c00 | text on `primary` |
-| `primary-fill` | #9f3c09 | #c05422 | filled buttons the system labels white: Connect, Done, Add to playlist |
+| `primary-fill` | #9f3c09 | #c05422 | filled buttons the system labels white: Connect, Done, Play |
 | `primary-container` | #c05422 | #e46f3b | play/pause |
 | `on-primary-container` | #fffbff | #431300 | play/pause glyph |
 | `secondary-container` | #fdb69a | #6e3c27 | selected chips and rows, icon tiles |
@@ -755,7 +769,8 @@ ClementineRemote.xcodeproj           (generated from project.yml by XcodeGen)
 | Player | Volume buttons control Clementine | on | `pref_volumekey` |
 | | Volume step | 10 % (1–20 %) | `pref_volume_inc` |
 | | Show Last.fm buttons | on | `pref_show_lastfm` |
-| Library | Grouping | Artist / Album | `pref_library_grouping` |
+| Library | When I tap a song: Play from here; Play from here in the current playlist; Add to the current playlist (see [Library](#library-tab-2)) | Play from here | `pref_song_tap` |
+| | Grouping | Artist / Album | `pref_library_grouping` |
 | | Sorting | Ascending | `pref_library_sorting` |
 | Downloads | Only on Wi-Fi | off | `pref_dl_wifi_only` |
 | | Replace existing files | off | `pref_dl_override` |
@@ -774,4 +789,5 @@ ClementineRemote.xcodeproj           (generated from project.yml by XcodeGen)
 
 Saved state: last address (`save_clementine_ip`), its network name (`last_server_name`), addresses
 used (`known_ips`), last auth code (`last_auth_code`), the Clementine the library came from
-(`library_ip`), this install's renderer id (`renderer_id`).
+(`library_ip`), this install's renderer id (`renderer_id`), each Clementine's playlist for this
+phone (`phone_playlists`).

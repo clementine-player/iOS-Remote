@@ -36,6 +36,11 @@ final class AppModel {
     @ObservationIgnored private var scenePhase = ScenePhase.active
     /// The smart playlists being put on the playlist, by source id, with what was asked.
     @ObservationIgnored private var smartPlaylistAdds: [String: BrowseAddAction] = [:]
+    /// The playlist songs tapped on this phone play from.
+    @ObservationIgnored let phonePlaylist = PhonePlaylist(settings: Settings())
+    /// How many times something has been tapped to play from it, so only the last plays.
+    @ObservationIgnored var phoneTaps = 0
+    @ObservationIgnored var creatingPhonePlaylist: Task<Playlist?, Never>?
     @ObservationIgnored private let routeObserver = RouteObserverBag()
 
     var selectedTab = Tab.queue
@@ -111,6 +116,9 @@ final class AppModel {
         session.addObserver { [weak self, renderer, internet] message in
             renderer.handle(message)
             internet.handle(message)
+            if let self {
+                phonePlaylist.handle(message, in: self.session)
+            }
             if message.type == .smartPlaylistAddResult {
                 self?.smartPlaylistAdded(message.responseSmartPlaylistAdd)
             }

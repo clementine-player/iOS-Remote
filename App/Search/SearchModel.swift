@@ -76,6 +76,6 @@ final class SearchModel: SearchResults {
         guard let songs = try? await store.songs(of: items, sorting: model.settings.librarySorting),
               !songs.isEmpty, let playlist = await model.playlist(for: target) else { return }
         model.session.add(songs: songs, to: playlist.id, action: action)
-        model.showAdded(songs.count, to: playlist)
+        model.showAdded(songs.count, to: playlist, target: target)
     }
 }

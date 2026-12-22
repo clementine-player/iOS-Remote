@@ -141,24 +141,28 @@ private struct SearchSectionHeader: View {
     }
 }
 
-/// A result on the first page: a song or station adds itself to the playlist; an artist or album
-/// opens. Touch and hold for what else can be done with it.
+/// A result on the first page: a song or station plays, or adds itself to the playlist, as
+/// [SongTap] says; an artist or album opens. Touch and hold for what else can be done with it.
 private struct SearchRow: View {
     let item: BrowseItem
     let section: SearchSection
     let results: any SearchResults
     var meta: String?
 
+    @Environment(AppModel.self) private var model
+    @AppStorage(SettingKey.songTap) private var songTap = SongTap.playFromHere
+
     var body: some View {
         let row = BrowseRow(item: item, icon: icon, meta: meta ?? section.meta(of: item))
         Group {
             if item.kind == .song {
                 Button {
-                    Task { await results.add([item], to: .selected, action: .playIfStopped) }
+                    let (target, action) = model.tapTarget(songTap.action)
+                    Task { await results.add([item], to: target, action: action) }
                 } label: {
                     row
                 }
-                .accessibilityHint("Adds it to the playlist")
+                .accessibilityHint(songTap.hint(playsOn: false))
             } else {
                 NavigationLink(value: SearchPage.opened(item)) {
                     row
@@ -204,7 +208,7 @@ struct SearchListView: View {
             if case .opened(let item) = page, let level, !editMode.isEditing {
                 BrowseHeader(
                     item: item, count: level.items.count,
-                    add: { target in Task { await results.add([item], to: target, action: .append) } },
+                    add: { target, action in Task { await results.add([item], to: target, action: action) } },
                     download: results.download.map { download in { Task { await download([item]) } } })
             }
             if let level {
@@ -219,7 +223,8 @@ struct SearchListView: View {
                         }
                         return nil
                     },
-                    opens: { .opened($0) }
+                    opens: { .opened($0) },
+                    playsOn: playsOn
                 ) { items, target, action in
                     Task { await results.add(items, to: target, action: action) }
                 }
@@ -237,6 +242,11 @@ struct SearchListView: View {
             }
             selection = []
         }
+    }
+
+    /// An album's songs follow each other; a section's are only what matched.
+    private var playsOn: Bool {
+        if case .opened = page { true } else { false }
     }
 
     private var title: String {
