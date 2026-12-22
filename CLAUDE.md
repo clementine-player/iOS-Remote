@@ -14,9 +14,10 @@ removing or renaming a source file changes the project too. After any change to 
 to which files are in those folders, run:
 
 ```sh
-xcodegen generate
+scripts/xcodegen.sh generate
 ```
 
+(not an `xcodegen` you have installed: the script runs the release the project is generated with)
 and commit the regenerated `ClementineRemote.xcodeproj` in the same commit as the change.
 `scripts/build.sh` regenerates before it builds, so after building, check `git status` for
 changes to the project you haven't committed. CI regenerates the project too, and fails if that

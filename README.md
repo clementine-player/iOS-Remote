@@ -21,17 +21,17 @@ translations would replace them.
 
 ## Building
 
-Needs Xcode 27.1 or later (for the iOS 27.1 SDK) and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
-2.48.0, the release CI uses (`scripts/install-xcodegen.sh`): another release can generate a
-slightly different project, which CI then refuses.
+Needs Xcode 27.1 or later (for the iOS 27.1 SDK).
 
 ```sh
 scripts/build.sh          # regenerate the Xcode project, build for the simulator, sync the strings
 scripts/build.sh test     # run the tests
 ```
 
-The Xcode project is generated from `project.yml`; after changing that file, run
-`xcodegen generate`. `ClementineKit` (in `Packages/`) holds everything that doesn't need a screen,
+The Xcode project is generated from `project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen);
+after changing that file, run `scripts/xcodegen.sh generate`. The script downloads the release the
+project uses the first time, so there's nothing to install: another release can generate a slightly
+different project, which CI then refuses. `ClementineKit` (in `Packages/`) holds everything that doesn't need a screen,
 and its tests also run with `swift test`.
 
 To build to your own iPhone without being on the project's team, copy

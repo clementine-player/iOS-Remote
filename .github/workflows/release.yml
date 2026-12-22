@@ -142,9 +142,6 @@ jobs:
           printf '%s\n' "$ASC_PRIVATE_KEY" > "$key"
           echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
 
-      - name: Install XcodeGen
-        run: scripts/install-xcodegen.sh
-
       - name: Build
         env:
           # Where the app sends the crash reports users agree to send.

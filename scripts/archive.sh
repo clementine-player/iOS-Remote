@@ -43,7 +43,7 @@ if [ -n "${SENTRY_DSN:-}" ]; then
   build_settings+=("SENTRY_DSN=$SENTRY_DSN")
 fi
 
-xcodegen generate --quiet
+scripts/xcodegen.sh generate --quiet
 rm -rf "$archive"
 mkdir -p "$out"
 xcodebuild archive -project ClementineRemote.xcodeproj -scheme ClementineRemote \
