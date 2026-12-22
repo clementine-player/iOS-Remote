@@ -12,6 +12,8 @@ public enum SettingKey {
     // Library
     public static let libraryGrouping = "pref_library_grouping"
     public static let librarySorting = "pref_library_sorting"
+    /// What tapping a song does: a SongTap.
+    public static let songTap = "pref_song_tap"
     // Downloads
     /// The switch for Wi-Fi only downloads that Download over replaced, read until it's set.
     public static let wifiOnly = "pref_dl_wifi_only"
@@ -41,6 +43,8 @@ public enum SettingKey {
     public static let libraryHost = "library_ip"
     public static let rendererID = "renderer_id"
     public static let syncServerID = "sync_server_id"
+    /// The playlists songs tapped on this phone play from, by Clementine (PhonePlaylist).
+    public static let phonePlaylists = "phone_playlists"
 }
 
 /// Reads the settings, with their defaults.
@@ -52,6 +56,7 @@ public struct Settings: Sendable {
         SettingKey.showLastFM: true,
         SettingKey.libraryGrouping: LibraryGrouping.standard.rawValue,
         SettingKey.librarySorting: LibrarySorting.ascending.rawValue,
+        SettingKey.songTap: SongTap.playFromHere.rawValue,
         SettingKey.wifiOnly: false,
         SettingKey.replaceExisting: false,
         SettingKey.playlistFolder: false,
@@ -87,6 +92,9 @@ public struct Settings: Sendable {
     }
     public var librarySorting: LibrarySorting {
         LibrarySorting(rawValue: store.string(forKey: SettingKey.librarySorting) ?? "") ?? .ascending
+    }
+    public var songTap: SongTap {
+        SongTap(rawValue: store.string(forKey: SettingKey.songTap) ?? "") ?? .playFromHere
     }
     public var downloadNetwork: DownloadNetwork {
         DownloadNetwork.chosen(
@@ -159,6 +167,12 @@ public struct Settings: Sendable {
         nonmutating set { store.set(newValue, forKey: SettingKey.syncServerID) }
     }
 
+    /// The playlists songs tapped on this phone play from, by Clementine: see [PhonePlaylist].
+    var phonePlaylists: [String: String] {
+        get { store.dictionary(forKey: SettingKey.phonePlaylists) as? [String: String] ?? [:] }
+        nonmutating set { store.set(newValue, forKey: SettingKey.phonePlaylists) }
+    }
+
     /// Remembers an address connected to, Clementine's network name if found there, and its port
     /// when discovered on the network (without altering the user's global Settings `port`).
     public func remember(host: String, name: String? = nil, port: UInt16? = nil) {
@@ -206,6 +220,35 @@ public enum LibraryGrouping: String, Sendable, CaseIterable {
         case .genreAlbum: ["genre", "album", "title"]
         case .genreArtistAlbum: ["genre", "artist", "album", "title"]
         }
+    }
+}
+
+/// What tapping a song in the library or search results does. The values are the Android app's.
+public enum SongTap: String, Sendable, CaseIterable {
+    /// Plays it and the songs after it, in this phone's own playlist ([PhonePlaylist]), in place
+    /// of what was there.
+    case playFromHere = "phone"
+    /// Plays it and the songs after it, added to the current playlist.
+    case playFromHereInPlaylist = "current"
+    /// Adds it to the current playlist, and plays it if Clementine isn't playing, as
+    /// double-clicking a song in Clementine does by default.
+    case add = "add"
+
+    /// Whether the songs after the one tapped go with it.
+    public var takesSongsAfter: Bool { self != .add }
+
+    /// What's done with the songs.
+    public var action: AddAction {
+        switch self {
+        case .playFromHere: .replace
+        case .playFromHereInPlaylist: .playNow
+        case .add: .playIfStopped
+        }
+    }
+
+    /// What's done with all the songs of a group, such as an album, when its Play is tapped.
+    public var playAllAction: AddAction {
+        self == .playFromHere ? .replace : .playNow
     }
 }
 

@@ -1,9 +1,9 @@
 import ClementineKit
 import SwiftUI
 
-/// The rows of a level of the library or search results. Groups open the level below; songs are
-/// added to the playlist. Touching and holding a row offers what else can be done with it. In edit
-/// mode, rows are selected instead.
+/// The rows of a level of the library or search results. Groups open the level below; songs
+/// play, or are added to the playlist, as [SongTap] says. Touching and holding a row offers what
+/// else can be done with it. In edit mode, rows are selected instead.
 struct BrowseRows: View {
     let level: BrowseLevel
     @Binding var selection: Set<Int>
@@ -20,8 +20,14 @@ struct BrowseRows: View {
     /// Keeps an item on this phone, for the items it can.
     var keep: ((BrowseItem) -> Void)?
     var canKeep: (BrowseItem) -> Bool = { _ in false }
+    /// Whether the songs follow each other, as an album's do, so tapping one can play those after
+    /// it too. A search's matches don't.
+    var playsOn = true
     /// Adds the songs of the items to a playlist, doing an action.
     let add: ([BrowseItem], PlaylistTarget, AddAction) -> Void
+
+    @Environment(AppModel.self) private var model
+    @AppStorage(SettingKey.songTap) private var songTap = SongTap.playFromHere
 
     var body: some View {
         if alphabetical, level.kind.isAlphabetical {
@@ -68,11 +74,13 @@ struct BrowseRows: View {
                     BrowseRow(item: item, icon: icon(item), meta: meta(item))
                 } else if item.kind == .song {
                     Button {
-                        add([item], .selected, .playIfStopped)
+                        let songs = playsOn && songTap.takesSongsAfter ? Array(level.items[index...]) : [item]
+                        let (target, action) = model.tapTarget(songTap.action)
+                        add(songs, target, action)
                     } label: {
                         BrowseRow(item: item, icon: icon(item), meta: meta(item))
                     }
-                    .accessibilityHint("Adds it to the playlist")
+                    .accessibilityHint(songTap.hint(playsOn: playsOn))
                 } else if let opens {
                     NavigationLink(value: opens(item)) {
                         BrowseRow(item: item, icon: icon(item), meta: meta(item))
@@ -100,19 +108,40 @@ struct BrowseRows: View {
     }
 }
 
+extension SongTap {
+    /// What VoiceOver says tapping a song does; [playsOn] if the songs after it can play too.
+    func hint(playsOn: Bool) -> LocalizedStringKey {
+        switch self {
+        case .add: "Adds it to the playlist"
+        case .playFromHere, .playFromHereInPlaylist: playsOn ? "Plays it and the songs after it" : "Plays it"
+        }
+    }
+}
+
+/// An item of the library or search results. The song playing is marked, as in the queue.
 struct BrowseRow: View {
     let item: BrowseItem
     var icon: UIImage?
     /// The second line, when not the usual.
     var meta: String?
 
+    @Environment(RemoteSession.self) private var session
+
+    private var isPlaying: Bool {
+        session.song.map(item.matches) ?? false
+    }
+
     var body: some View {
         if item.kind == .song, icon == nil {
-            MediaRow(title: item.displayTitle, meta: meta ?? item.songMeta) {
+            MediaRow(title: item.displayTitle, meta: meta ?? item.songMeta, playing: isPlaying) {
                 SongThumbnail()
             }
         } else {
-            MediaRow(title: item.displayTitle, meta: meta ?? item.itemCount.map { String(localized: "\($0) items") } ?? "") {
+            MediaRow(
+                title: item.displayTitle,
+                meta: meta ?? item.itemCount.map { String(localized: "\($0) items") } ?? "",
+                playing: isPlaying
+            ) {
                 if let icon {
                     Image(uiImage: icon)
                         .resizable()
@@ -247,8 +276,10 @@ struct BrowseAddActions: View {
 struct BrowseHeader: View {
     let item: BrowseItem
     let count: Int
-    let add: (PlaylistTarget) -> Void
+    let add: (PlaylistTarget, AddAction) -> Void
     var download: (() -> Void)?
+
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
@@ -263,9 +294,18 @@ struct BrowseHeader: View {
                     .foregroundStyle(Palette.onSurfaceVariant)
             }
             HStack(spacing: Metrics.space2) {
-                AddToPlaylistMenu(style: .prominent, add: add)
+                Button("Play", systemImage: "play.fill") {
+                    let (target, action) = model.tapTarget(model.settings.songTap.playAllAction)
+                    add(target, action)
+                }
+                .labelStyle(FilledLabelStyle())
+                .buttonStyle(.borderedProminent)
+                .filledButtonTint()
+                .accessibilityIdentifier("playAll")
+                AddToPlaylistMenu(style: .header) { add($0, .append) }
                 if let download {
                     Button("Download", systemImage: "arrow.down", action: download)
+                        .labelStyle(.iconOnly)
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("downloadAll")
                 }

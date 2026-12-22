@@ -35,6 +35,18 @@ public struct BrowseItem: Sendable, Hashable {
     public var isVariousArtists: Bool {
         kind == .artist && value == Self.variousArtists
     }
+
+    /// Whether this is [song], such as the one playing. Clementine writes a song's URL with fewer
+    /// characters escaped than the library does. A cue sheet's tracks share their file's URL, so a
+    /// file's title has to match too; a stream's title is that of whatever it's playing.
+    public func matches(_ song: Song) -> Bool {
+        guard kind == .song, !url.isEmpty, Self.unescaped(url) == Self.unescaped(song.url) else { return false }
+        return !song.isLocal || value.isEmpty || value == song.title
+    }
+
+    private static func unescaped(_ url: String) -> String {
+        url.removingPercentEncoding ?? url
+    }
 }
 
 /// A level of items, below [opened] (the top level when nil).

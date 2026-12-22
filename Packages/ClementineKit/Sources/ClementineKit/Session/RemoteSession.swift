@@ -607,6 +607,9 @@ public final class RemoteSession {
         }
     }
 
+    /// Whether this Clementine can create playlists, which came in 1.4, as emptying them did.
+    public var canCreatePlaylists: Bool { Self.supportsClearPlaylist(clementineVersion) }
+
     /// Creates a playlist called [name], and returns it once Clementine has; nil if Clementine
     /// doesn't say it has in [timeout] (Clementine before 1.4 can't create playlists).
     public func createPlaylist(named name: String, timeout: Duration = .seconds(5)) async -> Playlist? {

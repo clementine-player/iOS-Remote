@@ -295,9 +295,21 @@ struct ConnectionChip: View {
     }
 }
 
+/// The label of a filled button in a list, where the system would draw the icon in the fill's color,
+/// so it couldn't be seen.
+struct FilledLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Metrics.space2) {
+            configuration.icon
+            configuration.title
+        }
+        .foregroundStyle(.white)
+    }
+}
+
 extension View {
     /// Tints a filled button, whose label the system draws white: the Connect button, a sheet's
-    /// Done, Add to playlist.
+    /// Done, Play.
     func filledButtonTint() -> some View {
         tint(Palette.primaryFill)
     }

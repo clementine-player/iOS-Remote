@@ -9,6 +9,7 @@ struct SettingsView: View {
     @AppStorage(SettingKey.showLastFM) private var showLastFM = true
     @AppStorage(SettingKey.libraryGrouping) private var grouping = LibraryGrouping.standard.rawValue
     @AppStorage(SettingKey.librarySorting) private var sorting = LibrarySorting.ascending.rawValue
+    @AppStorage(SettingKey.songTap) private var songTap = SongTap.playFromHere
     @AppStorage(SettingKey.wifiOnly) private var wifiOnly = false
     @AppStorage(SettingKey.downloadNetwork) private var downloadNetwork: String?
     @AppStorage(SettingKey.backgroundSync) private var backgroundSync = true
@@ -60,6 +61,17 @@ struct SettingsView: View {
             }
 
             Section("Library") {
+                NavigationLink {
+                    SongTapView(songTap: $songTap)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(SongTap.settingTitle)
+                        Text(songTap.title)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityIdentifier("songTap")
                 Picker("Grouping", selection: $grouping) {
                     ForEach(LibraryGrouping.allCases, id: \.rawValue) { grouping in
                         Text(grouping.title).tag(grouping.rawValue)
@@ -235,6 +247,78 @@ extension Appearance {
         case .system: .unspecified
         case .light: .light
         case .dark: .dark
+        }
+    }
+}
+
+/// What tapping a song does: each choice with what it means.
+private struct SongTapView: View {
+    @Binding var songTap: SongTap
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Form {
+            Picker(selection: $songTap) {
+                ForEach(SongTap.allCases, id: \.self) { tap in
+                    VStack(alignment: .leading) {
+                        Text(tap.title)
+                        Text(tap.explanation)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .tag(tap)
+                }
+            } label: {
+                Text(SongTap.settingTitle)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        .onChange(of: songTap) { dismiss() }
+        .navigationTitle(Text(SongTap.settingTitle))
+        .navigationBarTitleDisplayMode(.inline)
+        .surfaceBackground()
+    }
+}
+
+extension SongTap {
+    static var settingTitle: LocalizedStringResource {
+        LocalizedStringResource(
+            "When I tap a song",
+            comment: "A setting: what tapping a song in the library or search results does. Its choices follow. The same in the Android app.")
+    }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .playFromHere:
+            LocalizedStringResource(
+                "Play from here",
+                comment: "A choice under When I tap a song: plays the song and the ones after it. The same in the Android app.")
+        case .playFromHereInPlaylist:
+            LocalizedStringResource(
+                "Play from here in the current playlist",
+                comment: "A choice under When I tap a song: adds the song and the ones after it to the current playlist, and plays it. The same in the Android app.")
+        case .add:
+            LocalizedStringResource(
+                "Add to the current playlist",
+                comment: "A choice under When I tap a song: adds just that song to the current playlist. The same in the Android app.")
+        }
+    }
+
+    var explanation: LocalizedStringResource {
+        switch self {
+        case .playFromHere:
+            LocalizedStringResource(
+                "Plays the song and the ones after it, in a playlist just for this phone. Each tap replaces what's in that playlist.",
+                comment: "Under Play from here, in Settings. The same in the Android app.")
+        case .playFromHereInPlaylist:
+            LocalizedStringResource(
+                "Adds the song and the ones after it to the current playlist, and plays it.",
+                comment: "Under Play from here in the current playlist, in Settings. The same in the Android app.")
+        case .add:
+            LocalizedStringResource(
+                "Adds just that song, and plays it if nothing is playing.",
+                comment: "Under Add to the current playlist, in Settings. The same in the Android app.")
         }
     }
 }
