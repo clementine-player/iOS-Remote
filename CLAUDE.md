@@ -17,11 +17,22 @@ to which files are in those folders, run:
 scripts/xcodegen.sh generate
 ```
 
-(not an `xcodegen` you have installed: the script runs the release the project is generated with)
-and commit the regenerated `ClementineRemote.xcodeproj` in the same commit as the change.
-`scripts/build.sh` regenerates before it builds, so after building, check `git status` for
-changes to the project you haven't committed. CI regenerates the project too, and fails if that
-changes it.
+and commit the regenerated `ClementineRemote.xcodeproj` in the same commit as the change. Do this
+yourself as part of the change, rather than telling the user to. `scripts/build.sh` regenerates
+before it builds, so after building, check `git status` for changes to the project you haven't
+committed. CI regenerates the project too, and fails if that changes it.
+
+Always use the script, never an `xcodegen` that's installed: it downloads and runs the release the
+project is generated with, and another release can generate a different project. Don't install
+XcodeGen, or ask the user to.
+
+To move to another XcodeGen release, when the user asks for it or a change needs it:
+
+1. In `scripts/xcodegen.sh`, change `version`, and `sha256` to the checksum of that release's
+   `xcodegen.zip` on GitHub.
+2. Run `scripts/xcodegen.sh generate`, and look through what it changed in the project.
+3. Build and run the tests with `scripts/build.sh test`.
+4. Commit the script and the regenerated project together.
 
 If regenerating changes something you didn't mean to, fix `project.yml` rather than the
 generated project. For example, the app target sets `productName` as well as `PRODUCT_NAME`,
