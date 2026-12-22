@@ -100,10 +100,8 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Install XcodeGen and ffmpeg
-        run: |
-          scripts/install-xcodegen.sh
-          brew install ffmpeg
+      - name: Install ffmpeg
+        run: brew install ffmpeg
 
       - name: Download Clementine
         env:

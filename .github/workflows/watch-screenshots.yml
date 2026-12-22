@@ -55,9 +55,6 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Install XcodeGen
-        run: scripts/install-xcodegen.sh
-
       # watchOS simulators can't override the status bar, so the clock shows the runner's time.
       - name: Boot a simulator
         run: |
@@ -85,7 +82,7 @@ jobs:
         env:
           TEST_RUNNER_SCREENSHOTS_DIR: ${{ github.workspace }}/screenshots
         run: |
-          xcodegen generate --quiet
+          scripts/xcodegen.sh generate --quiet
           xcodebuild -project ClementineRemote.xcodeproj -scheme ClementineRemoteWatch \
             -destination "id=$SIMULATOR" -derivedDataPath build/DerivedData \
             -resultBundlePath build/WatchScreenshots.xcresult test DEVELOPMENT_TEAM=
