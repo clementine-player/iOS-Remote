@@ -62,6 +62,7 @@ private struct LibraryLevelView: View {
         .navigationBarTitleDisplayMode(opened == nil ? .large : .inline)
         .modifier(RefreshableIf(enabled: opened == nil) { await library.download() })
         .toolbar { toolbar }
+        .hidesTabBar(whileSelecting: editMode.isEditing)
         .task(id: LoadKey(revision: library.revision, grouping: grouping, sorting: sorting)) {
             level = await library.level(below: opened)
             selection = []
@@ -233,8 +234,7 @@ private struct LibraryLevelView: View {
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 let items = selectedItems
-                Text("\(items.count) selected")
-                    .textStyle(.bodyMedium)
+                SelectedCount(count: items.count)
                 Spacer()
                 AddToPlaylistMenu { target in
                     Task { await library.add(items, to: target) }

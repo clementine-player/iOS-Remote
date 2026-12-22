@@ -57,7 +57,7 @@ In testing builds, Downloads is On this phone, which the app also shows without 
 | Connection page, Settings and Quit in the drawer | Connection chip at the top right, opening the connection sheet | Toolbar button on every tab root; `.sheet` |
 | Playlist spinner | Large app bar with the playlist name, chips to switch playlists | Large navigation title, horizontally scrolling chips |
 | Library with its own back handling | Drill down with back navigation | `NavigationStack` pushes |
-| Contextual action bar for multiple selection | Selection bar | `List` edit mode, actions in the bottom toolbar |
+| Contextual action bar for multiple selection | Selection bar | `List` edit mode, actions in the bottom toolbar, which takes the place of the tab bar and mini player |
 | Toasts | Toasts | A small capsule toast at the top of the screen, also posted as a VoiceOver announcement |
 | Menu items in the app bar | Overflow menu | Toolbar `Menu` (ellipsis) |
 

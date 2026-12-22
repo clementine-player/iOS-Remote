@@ -233,6 +233,7 @@ struct SearchListView: View {
         .listStyle(.plain)
         .surfaceBackground()
         .environment(\.editMode, $editMode)
+        .hidesTabBar(whileSelecting: editMode.isEditing)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -266,8 +267,7 @@ struct SearchListView: View {
                 let items = selection.sorted().compactMap { index in
                     level?.items.indices.contains(index) == true ? level?.items[index] : nil
                 }
-                Text("\(items.count) selected")
-                    .textStyle(.bodyMedium)
+                SelectedCount(count: items.count)
                 Spacer()
                 AddToPlaylistMenu { target in
                     Task { await results.add(items, to: target, action: .append) }
