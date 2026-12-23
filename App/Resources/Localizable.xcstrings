@@ -8803,6 +8803,9 @@
         }
       }
     },
+    "Couldn't download the library" : {
+      "comment" : "Shown in place of the library when downloading it from Clementine failed. Why follows, then how to try again."
+    },
     "Couldn't download the library: %@" : {
       "localizations" : {
         "cs" : {
@@ -11191,6 +11194,7 @@
       }
     },
     "Download library" : {
+      "extractionState" : "stale",
       "localizations" : {
         "el" : {
           "stringUnit" : {
@@ -16464,6 +16468,7 @@
       }
     },
     "No library yet" : {
+      "extractionState" : "stale",
       "localizations" : {
         "el" : {
           "stringUnit" : {
@@ -20283,6 +20288,9 @@
           }
         }
       }
+    },
+    "Pull down to try again." : {
+      "comment" : "Shown when downloading the library failed: pulling the screen down downloads it again."
     },
     "Queue" : {
       "localizations" : {
@@ -28585,6 +28593,7 @@
       "comment" : "Text of the question asked after scanning Clementine's pairing code."
     },
     "Your library isn't on this phone yet. Download it from Clementine to browse it here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "el" : {
           "stringUnit" : {

@@ -219,10 +219,13 @@ From the Library and Album boards. Clementine's library, copied to the phone.
   every playlist, the one playing first, and **New playlist…**, which asks for a name, creates
   the playlist and adds to it. Search's Add to playlist works the same way.
 - Select mode: Add to playlist, Download.
-- Pull to refresh downloads the library again.
-- Not on the phone yet: a disc glyph, "Your library isn't on this phone yet.", and a **Download
-  library** button. While downloading: a determinate bar and "Downloading the library…", then an
-  indeterminate bar and "Preparing the library…".
+- Opening the tab downloads the library if it isn't on the phone, and otherwise once each time the
+  app connects, to keep it up to date. Pull to refresh downloads it again.
+- While downloading: a determinate bar and "Downloading the library…", then an indeterminate bar and
+  "Preparing the library…". The library already on the phone, if any, can be browsed meanwhile.
+- If downloading fails with no library on the phone: a disc glyph, "Couldn't download the library",
+  why, and "Pull down to try again." Opening the tab again tries again too. With a library on the
+  phone, a toast says so instead.
 - The library is kept per Clementine: connecting to another Clementine deletes it.
 
 ### Internet (tab 3)
