@@ -95,6 +95,11 @@ public struct PhoneAlbum: Identifiable, Hashable, Sendable {
     public var id: ID
     public var songs: [DownloadedSong]
 
+    public init(id: ID, songs: [DownloadedSong]) {
+        self.id = id
+        self.songs = songs
+    }
+
     public var title: String { id.title }
     public var artist: String { id.artist }
 }

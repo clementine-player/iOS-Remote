@@ -106,7 +106,8 @@ final class Screenshots: XCTestCase {
         pause(Self.settle)
         try screenshot("06_library")
         item("Frédéric Chopin").tap()
-        try waitFor(item("Nocturnes, Op. 9")).tap()
+        // His songs, under their albums.
+        try waitFor(item("Nocturnes, Op. 9"))
         try waitFor(item(startingWith: "Nocturne in"))
         pause(Self.settle)
         try screenshot("07_library_album")

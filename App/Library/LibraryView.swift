@@ -97,13 +97,15 @@ private struct LibraryLevelView: View {
                 BrowseRows(
                     level: level, selection: $selection, isEditing: editMode.isEditing,
                     alphabetical: true, descending: sorting == LibrarySorting.descending.rawValue,
-                    keep: { keeping = $0 }, canKeep: { library.canKeep($0) }
+                    keep: { keeping = $0 }, canKeep: { library.canKeep($0) },
+                    download: { item in Task { await model.downloads.download(libraryItems: [item]) } }
                 ) { items, target, action in
                     Task { await library.add(items, to: target, action: action) }
                 }
             }
         }
         .listStyle(.plain)
+        .albumSongList(level?.sections.isEmpty == false)
         .listSectionIndexVisibility(.visible)
         .surfaceBackground()
         .environment(\.editMode, $editMode)

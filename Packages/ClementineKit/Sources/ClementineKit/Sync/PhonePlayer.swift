@@ -39,6 +39,12 @@ public struct KeptSong: Sendable, Hashable, Identifiable {
         length = ""
         file = song.file
     }
+
+    /// The song's cover, read from the phone: the one Clementine sent with it, or else the one in
+    /// its file; nil if it has neither.
+    public func cover() async -> Data? {
+        await PhonePlayer.artwork(artFile, orIn: file)
+    }
 }
 
 /// Plays songs kept on this phone, without Clementine, and says which is playing. It plays as
@@ -459,7 +465,7 @@ public final class PhonePlayer {
         }
     }
 
-    nonisolated private static func artwork(_ artFile: URL?, orIn file: URL) async -> Data? {
+    nonisolated static func artwork(_ artFile: URL?, orIn file: URL) async -> Data? {
         if let artFile, let data = try? Data(contentsOf: artFile), !data.isEmpty {
             return data
         }

@@ -63,19 +63,60 @@ struct LibraryTests {
         #expect(artists.items.map(\.value) == ["", "Claude Debussy", "Erik Satie"])
         #expect(artists.items.map(\.itemCount) == [1, 1, 1])
 
+        // An artist opens to their songs, under their albums.
         let debussy = artists.items[1]
-        let albums = try await library.level(below: debussy, grouping: .artistAlbum, sorting: .ascending)
-        #expect(albums.kind == .album)
-        #expect(albums.items.map(\.value) == ["Suite bergamasque"])
-        #expect(albums.items[0].itemCount == 3)
-
-        let songs = try await library.level(below: albums.items[0], grouping: .artistAlbum, sorting: .ascending)
+        let songs = try await library.level(below: debussy, grouping: .artistAlbum, sorting: .ascending)
         #expect(songs.kind == .song)
+        #expect(songs.sections.map(\.item.value) == ["Suite bergamasque"])
+        #expect(songs.sections.map(\.item.kind) == [.album])
+        #expect(songs.sections.map(\.range) == [0..<3])
+        #expect(songs.items.map(\.track) == [1, 2, 3])
         #expect(songs.items.map(\.value) == ["Prélude", "Menuet", "Clair de lune"])
         #expect(songs.items[0].url == "file:///m/Debussy/01%20Pr%C3%A9lude.ogg")
         #expect(songs.items[1].url == "file:///m/Debussy/02+Menuet.ogg")
         #expect(songs.items[0].artist == "Claude Debussy")
         #expect(songs.items[0].itemCount == nil)
+
+        // The album can still be added on its own.
+        let urls = try await library.songURLs(
+            of: [songs.sections[0].item], grouping: .artistAlbum, sorting: .ascending)
+        #expect(urls == songs.items.map(\.url))
+    }
+
+    @Test func listsAnArtistsSongsUnderEachAlbum() throws {
+        let database = try unsortedLibrary()
+        for (sorting, albums, first) in [
+            (LibrarySorting.ascending, ["Apple", "apple", "Été", "zebra"], "A first"),
+            (.descending, ["zebra", "Été", "apple", "Apple"], "Song"),
+        ] {
+            let browser = SongBrowser(query: SongQuery(fields: ["artist", "album", "title"], sorting: sorting, table: "songs"))
+            let various = try #require(browser.level(below: nil, in: database).items.first { $0.value == "Various" })
+            let level = try browser.level(below: various, in: database)
+            #expect(level.sections.map(\.item.value) == albums)
+            #expect(level.sections.flatMap { Array($0.range) } == Array(level.items.indices))
+            for section in level.sections {
+                #expect(level.items[section.range].allSatisfy { $0.album == section.item.value })
+            }
+            let ete = try #require(level.sections.first { $0.item.value == "Été" })
+            #expect(level.items[ete.range].first?.value == first)
+        }
+    }
+
+    @Test func opensAnArtistInAGenreToTheirSongsInIt() async throws {
+        let library = try await SampleLibrary().store()
+        let genres = try await library.level(below: nil, grouping: .genreArtistAlbum, sorting: .ascending)
+        let classical = try #require(genres.items.first { $0.value == "Classical" })
+        let artists = try await library.level(below: classical, grouping: .genreArtistAlbum, sorting: .ascending)
+        #expect(artists.kind == .artist)
+        #expect(artists.sections.isEmpty)
+        let songs = try await library.level(below: artists.items[0], grouping: .genreArtistAlbum, sorting: .ascending)
+        #expect(songs.sections.map(\.item.value) == ["Suite bergamasque"])
+        #expect(songs.items.count == 3)
+
+        // A genre isn't an artist: it still opens to its albums.
+        let albums = try await library.level(below: classical, grouping: .genreAlbum, sorting: .ascending)
+        #expect(albums.kind == .album)
+        #expect(albums.sections.isEmpty)
     }
 
     @Test func findsTheSongPlaying() async throws {
@@ -194,6 +235,19 @@ struct LibraryTests {
             == ["Rock n Roll Damnation", "Down Payment Blues"])
     }
 
+    @Test func variousArtistsOpensToItsAlbums() throws {
+        let database = try compilationsLibrary()
+        let browser = SongBrowser(query: groupedQuery(.albumArtistAlbum))
+        let artists = try browser.level(below: nil, in: database).items
+        let various = try browser.level(below: artists[0], in: database)
+        #expect(various.kind == .album)
+        #expect(various.items.map(\.value) == ["Now 30", "Powerage"])
+        #expect(various.sections.isEmpty)
+        let queen = try browser.level(below: artists[2], in: database)
+        #expect(queen.items.map(\.artist) == ["Queen", "David Bowie"])
+        #expect(queen.sections.map(\.item.value) == ["Hot Space"])
+    }
+
     @Test func groupsByArtistWithCompilationsUnderVariousArtists() throws {
         let database = try compilationsLibrary()
         let query = groupedQuery(.artistAlbum)
@@ -210,8 +264,9 @@ struct LibraryTests {
         let library = try await SampleLibrary().store()
         let debussy = try await library.level(below: nil, grouping: .artistYear, sorting: .ascending).items[1]
         let years = try await library.level(below: debussy, grouping: .artistYear, sorting: .ascending)
-        #expect(years.kind == .year)
-        #expect(years.items.first?.value == "1905")
+        #expect(years.kind == .song)
+        #expect(years.sections.map(\.item.value) == ["1905"])
+        #expect(years.sections.map(\.item.kind) == [.year])
         #expect(years.items.first?.album == "Suite bergamasque")
     }
 
@@ -241,7 +296,7 @@ struct LibraryTests {
         #expect(try await library.search("title:satie").isEmpty)
     }
 
-    @Test func searchedArtistsOpenToTheirAlbums() async throws {
+    @Test func searchedArtistsOpenToTheirSongsUnderAlbums() async throws {
         let library = try await SampleLibrary().store()
         let found = try await library.search("debussy")
         #expect(found.artists.map(\.value) == ["Claude Debussy"])
@@ -250,9 +305,8 @@ struct LibraryTests {
         #expect(found.top?.kind == .artist)
 
         let artist = try #require(found.artists.first)
-        let albums = try await library.searchLevel(below: artist, sorting: .ascending)
-        #expect(albums.items.map(\.selection) == found.albums.map(\.selection))
-        let songs = try await library.searchLevel(below: albums.items[0], sorting: .ascending)
+        let songs = try await library.searchLevel(below: artist, sorting: .ascending)
+        #expect(songs.sections.map(\.item.selection) == found.albums.map(\.selection))
         #expect(songs.items.map(\.value) == ["Prélude", "Menuet", "Clair de lune"])
         let urls = try await library.searchSongURLs(of: [artist], sorting: .ascending)
         #expect(urls.first == "file:///m/Debussy/01%20Pr%C3%A9lude.ogg")

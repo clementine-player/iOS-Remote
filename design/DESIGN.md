@@ -181,7 +181,7 @@ From the Library and Album boards. Clementine's library, copied to the phone.
   seven groupings), Sort (ascending / descending) and Update library.
 - `.searchable` (at the top level) searches the whole library as you type, matching as the
   Search tab does, and shows the results as it does, in sections (see Search). An artist or album
-  found opens to its albums or songs, with Play, Add to playlist and Download.
+  found opens to its songs, with Play, Add to playlist and Download.
 - Rows: artists (round `secondary-container` tile, person glyph), albums and years (disc glyph),
   genres (note glyph), each with "*n* items"; songs as media rows with "artist / album". The song
   playing is marked as in the queue, here and in search results.
@@ -200,6 +200,18 @@ From the Library and Album boards. Clementine's library, copied to the phone.
     Clementine isn't playing, as double-clicking a song in Clementine does by default.
 - **Play** plays everything in the group from the first song: on the phone's playlist, or added to
   the playlist playing when the setting is one of the two that use it.
+- An artist is the last level: opening one shows all their songs on one page, under a header for
+  each of the level between, their albums (or years, grouped by Artist / Year). The songs are
+  compact, so a long album fits on the screen: rows 40 pt high that touch, titles in 14 pt, a
+  track number (or a small note) in place of the tile, and a second line only for what the headers
+  don't say: another artist on the album, or a year's songs' albums. An album's header has its cover
+  (48 pt), and no placeholder without one. Clementine sends the covers of the albums on screen, and
+  of the few below, and the phone keeps them to show at once the next time. From a Clementine too
+  old for that, only albums with songs on the phone, downloaded or kept, have one. A header stays
+  at the top while its songs scroll, and its menu has what the album's own page would: the ways to add it, **Download** and **Keep on
+  this phone**. In select mode it selects all its songs. Various artists still opens to its albums:
+  they have little to do with each other, and there can be very many. Genres and albums open level
+  by level.
 - **Add to playlist** adds to the playlist playing when tapped. Touched and held, it's a menu of
   every playlist, the one playing first, and **New playlist…**, which asks for a name, creates
   the playlist and adds to it. Search's Add to playlist works the same way.
@@ -253,8 +265,8 @@ From the Search board. Searches everything Clementine can search (library and in
   - **Other matches:** songs that matched some other way, such as by genre, so none is lost.
 - The first four of each section, the best first, with **See All** for the rest. Tapping a song or
   station does what When I tap a song says (see Library), but with that one only, as the matches
-  after it have nothing to do with it. An artist opens to its albums, and an album to its songs,
-  with Play, Add to playlist and select mode as in the library; there, a song plays with those
+  after it have nothing to do with it. An artist opens to their songs under their albums, and an
+  album to its songs, with Play, Add to playlist and select mode as in the library; there, a song plays with those
   after it. See All has select mode too.
 - "No results" and a first-run "Search your library and Clementine's internet services" message.
 
@@ -289,9 +301,9 @@ has the same screens and wording.
   and a menu. The tab keeps its place and its `arrow.down.circle` icon.
 - **Banner**, while Clementine can't be reached: a `surface-container-high` card with the computer
   glyph, "Clementine isn't reachable", "Playing what's on this phone", and **Connect**.
-- **Browse:** the songs on the phone, navigated as the Library is: artists, then albums, then
-  songs, with the same rows, headers, "*n* items" counts and "Artist / Album" song lines, and
-  **Play** and **Shuffle** in each header. Songs without tags take their artist and album from
+- **Browse:** the songs on the phone, navigated as the Library is: artists, then their songs
+  under their albums, with the same rows, headers and "*n* items" counts, and **Play** and
+  **Shuffle** for the artist and in each album's menu. Songs without tags take their artist and album from
   their folders (`Artist/Album/`).
 - **Syncing:** a row per rule with work to do. While it runs: "12 of 40 songs · 180 MB of 310 MB",
   a progress bar, and pause and stop buttons (swipe actions too). Queued: "Next · 6 songs, 48 MB".
@@ -585,7 +597,8 @@ remote.
   indices, as Android does.
 - Browsing runs the same queries as Android's `DynamicSongQuery`: each level groups by one field of
   the grouping, songs are ordered by album, disc and track, and each group's "*n* items" counts the
-  distinct values below it. Filtering matches `songs_fts MATCH "text*"`.
+  distinct values below it. An artist's songs are read at once, and split by the level between.
+  Filtering matches `songs_fts MATCH "text*"`.
 - Groupings: Artist; Artist / Album (default); Album artist / Album; Artist / Year; Album;
   Genre / Album; Genre / Artist / Album. Sorting: ascending (default) or descending.
 
@@ -724,6 +737,7 @@ ClementineRemote.xcodeproj           (generated from project.yml by XcodeGen)
    ├─ Model/         Song, Playlist, modes, LyricsProvider
    ├─ Session/       RemoteSession (@MainActor @Observable): state and commands
    ├─ Browse/        SQLite wrapper, SongQuery, SongBrowser, LibraryStore, SearchStore
+   ├─ Covers/        LibraryCovers: covers of the library's albums, asked for as they're shown
    ├─ Internet/      InternetBrowser: Clementine's internet services, level by level
    ├─ Downloads/     DownloadManager, SongDownloader, DownloadStorage
    ├─ Settings/      Settings keys and defaults

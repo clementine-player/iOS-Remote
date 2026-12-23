@@ -180,14 +180,16 @@ struct SearchTests {
 
         let found = await store.sections()
         let artist = try #require(found.artists.first)
-        let albums = try #require(try await store.level(below: artist, sorting: .ascending))
-        #expect(albums.kind == .album)
-        // The albums it opens to are those of the Albums section.
-        #expect(albums.items.map(\.selection) == found.albums.map(\.selection))
-        #expect(albums.items.map(\.value) == ["OK Computer", "Pablo Honey"])
+        // An artist opens to their songs, under the albums of the Albums section.
+        let opened = try #require(try await store.level(below: artist, sorting: .ascending))
+        #expect(opened.kind == .song)
+        #expect(opened.items.count == 3)
+        #expect(opened.sections.map(\.item.selection) == found.albums.map(\.selection))
+        #expect(opened.sections.map(\.item.value) == ["OK Computer", "Pablo Honey"])
 
-        let songs = try #require(try await store.level(below: albums.items[0], sorting: .ascending))
+        let songs = try #require(try await store.level(below: opened.sections[0].item, sorting: .ascending))
         #expect(songs.kind == .song)
+        #expect(songs.sections.isEmpty)
         #expect(Set(songs.items.map(\.value)) == ["Airbag", "Karma Police"])
 
         let all = try await store.songs(of: [artist], sorting: .ascending)

@@ -159,15 +159,20 @@ final class DownloadsModel {
     func readOnPhone() {
         onPhoneReads += 1
         let read = onPhoneReads
-        let directory = directory
-        let synced = AppModel.syncedFolder
         Task {
-            let songs = await Task.detached { DownloadedSong.saved(in: directory, skipping: synced) }.value
+            let songs = await savedSongs()
             // An earlier read that finishes later is out of date.
             if read == onPhoneReads {
                 onPhone = songs
             }
         }
+    }
+
+    /// The songs downloaded to this phone, read from its storage.
+    func savedSongs() async -> [DownloadedSong] {
+        let directory = directory
+        let synced = AppModel.syncedFolder
+        return await Task.detached { DownloadedSong.saved(in: directory, skipping: synced) }.value
     }
 
     private func requestNotifications() {
