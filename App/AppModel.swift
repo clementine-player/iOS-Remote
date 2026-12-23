@@ -28,6 +28,8 @@ final class AppModel {
     let internet: InternetBrowser
     /// The covers of the albums in Clementine's library.
     let covers: LibraryCovers
+    /// The images of the artists in Clementine's library.
+    let artistImages: LibraryArtistImages
     /// Syncs songs from Clementine to the phone, while connected to it.
     let syncer: Syncer
     /// Plays the songs kept on this phone, without Clementine.
@@ -105,6 +107,7 @@ final class AppModel {
         ) { session.send($0) }
         internet = InternetBrowser { session.send($0) }
         covers = LibraryCovers(folder: .cachesDirectory.appending(path: "covers")) { session.send($0) }
+        artistImages = LibraryArtistImages(folder: .cachesDirectory.appending(path: "artist-images")) { session.send($0) }
         syncer = Syncer(
             session: session, store: TestingFeatures.enabled ? Self.openSyncStore() : nil, folder: Self.syncedFolder)
         // What's kept shows before connecting, for the Clementine last connected.
@@ -118,10 +121,11 @@ final class AppModel {
         phonePlayer.onUpdate = { nowPlaying.update() }
         phonePlayer.onActivateAudio = { [weak self] in self?.activatePlaybackSession(for: .phone) }
         syncer.networkAllows = { [network] in network.allows($0) }
-        session.addObserver { [weak self, renderer, internet, covers] message in
+        session.addObserver { [weak self, renderer, internet, covers, artistImages] message in
             renderer.handle(message)
             internet.handle(message)
             covers.handle(message)
+            artistImages.handle(message)
             if let self {
                 phonePlaylist.handle(message, in: self.session)
             }
@@ -450,6 +454,9 @@ final class AppModel {
         // Clementine drops a renderer whose connection goes, and plays on its computer again.
         if status != .connected {
             renderer.reset()
+        }
+        if status == .disconnected || status == .suspended || status == .reconnecting {
+            artistImages.disconnected()
         }
         if status == .downloadingData || status == .connected {
             // Reached Clementine: no need to look for it by name.

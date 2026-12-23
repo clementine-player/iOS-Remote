@@ -44,9 +44,11 @@ struct BrowseRows: View {
                 }
             }
         } else if alphabetical, level.kind.isAlphabetical {
-            ForEach(sections, id: \.letter) { section in
+            let grouped = sections
+            let lookahead = level.kind == .artist ? artistLookahead(in: grouped.flatMap(\.rows)) : nil
+            ForEach(grouped, id: \.letter) { section in
                 Section {
-                    rows(section.rows)
+                    rows(section.rows, lookahead: lookahead)
                 } header: {
                     Text(section.letter)
                         .textStyle(.labelLarge)
@@ -55,7 +57,9 @@ struct BrowseRows: View {
                 .sectionIndexLabel(section.letter)
             }
         } else {
-            rows(Array(level.items.enumerated()))
+            let indexed = Array(level.items.enumerated())
+            let lookahead = level.kind == .artist ? artistLookahead(in: indexed) : nil
+            rows(indexed, lookahead: lookahead)
         }
     }
 
@@ -122,39 +126,72 @@ struct BrowseRows: View {
         level.items[section.range.lowerBound].url
     }
 
-    /// A song's row under its album or year.
-    @ViewBuilder
-    private func row(_ item: BrowseItem, in section: BrowseSection?) -> some View {
-        if let section {
-            BrowseSongRow(item: item, section: section.item, artist: level.opened?.value ?? "")
-        } else {
-            BrowseRow(item: item, icon: icon(item), meta: meta(item))
+    private struct ArtistLookahead {
+        let orderedNames: [String]
+        let positionByOffset: [Int: Int]
+
+        func ahead(after offset: Int) -> [String] {
+            guard let position = positionByOffset[offset] else { return [] }
+            let start = position + 1
+            guard start < orderedNames.count else { return [] }
+            let end = min(start + LibraryArtistImages.lookaheadCount, orderedNames.count)
+            return Array(orderedNames[start..<end])
         }
     }
 
-    private func rows(_ rows: [(offset: Int, element: BrowseItem)], in section: BrowseSection? = nil) -> some View {
+    /// Maps each visible artist row's offset to the next artists in display order for prefetching.
+    private func artistLookahead(in orderedRows: [(offset: Int, element: BrowseItem)]) -> ArtistLookahead? {
+        guard level.kind == .artist else { return nil }
+        var orderedNames: [String] = []
+        var positionByOffset: [Int: Int] = [:]
+        orderedNames.reserveCapacity(orderedRows.count)
+        positionByOffset.reserveCapacity(orderedRows.count)
+        for row in orderedRows {
+            guard !row.element.isVariousArtists, LibraryArtistImages.isEligible(row.element.value) else { continue }
+            positionByOffset[row.offset] = orderedNames.count
+            orderedNames.append(row.element.value)
+        }
+        return ArtistLookahead(orderedNames: orderedNames, positionByOffset: positionByOffset)
+    }
+
+    /// A song's row under its album or year.
+    @ViewBuilder
+    private func row(_ item: BrowseItem, in section: BrowseSection?, ahead: [String] = []) -> some View {
+        if let section {
+            BrowseSongRow(item: item, section: section.item, artist: level.opened?.value ?? "")
+        } else {
+            BrowseRow(item: item, icon: icon(item), meta: meta(item), ahead: ahead)
+        }
+    }
+
+    private func rows(
+        _ rows: [(offset: Int, element: BrowseItem)],
+        in section: BrowseSection? = nil,
+        lookahead: ArtistLookahead? = nil
+    ) -> some View {
         ForEach(rows, id: \.offset) { index, item in
+            let ahead = lookahead?.ahead(after: index) ?? []
             Group {
                 if isEditing {
                     // Let List handle edit-mode selection via .tag(index); a Button intercepts
                     // row taps.
-                    row(item, in: section)
+                    row(item, in: section, ahead: ahead)
                 } else if item.kind == .song {
                     Button {
                         let songs = playsOn && songTap.takesSongsAfter ? Array(level.items[index...]) : [item]
                         let (target, action) = model.tapTarget(songTap.action)
                         add(songs, target, action)
                     } label: {
-                        row(item, in: section)
+                        row(item, in: section, ahead: ahead)
                     }
                     .accessibilityHint(songTap.hint(playsOn: playsOn))
                 } else if let opens {
                     NavigationLink(value: opens(item)) {
-                        BrowseRow(item: item, icon: icon(item), meta: meta(item))
+                        BrowseRow(item: item, icon: icon(item), meta: meta(item), ahead: ahead)
                     }
                 } else {
                     NavigationLink(value: item) {
-                        BrowseRow(item: item, icon: icon(item), meta: meta(item))
+                        BrowseRow(item: item, icon: icon(item), meta: meta(item), ahead: ahead)
                     }
                 }
             }
@@ -365,12 +402,90 @@ private struct BrowseSongRow: View {
     }
 }
 
+/// A circular artist photo from Clementine's library, falling back smoothly to an [IconTile]
+/// (`person.fill` by default) when unavailable, for Various artists, or against older servers.
+struct ArtistAvatar: View {
+    let artist: String
+    var isVariousArtists = false
+    var ahead: [String] = []
+    var size: CGFloat = 40
+    var fallbackImage: String = ItemKind.artist.systemImage
+
+    @Environment(AppModel.self) private var model
+    @State private var loadedArtist: String?
+    @State private var image: UIImage?
+
+    private var displayed: UIImage? {
+        if loadedArtist == artist, let image {
+            return image
+        }
+        guard !isVariousArtists, model.artistImages.isSupported,
+            let data = model.artistImages.cachedData(of: artist)
+        else { return nil }
+        return ArtCache.shared.cachedImage(for: data)
+    }
+
+    var body: some View {
+        let avatar = displayed
+        ZStack {
+            IconTile(systemImage: fallbackImage, size: size)
+            if let avatar {
+                Image(uiImage: avatar)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(.circle)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: size, height: size)
+        .animation(.easeInOut(duration: 0.25), value: avatar != nil)
+        .accessibilityHidden(true)
+        .task(id: TaskKey(artist: artist, isVariousArtists: isVariousArtists, connectionID: model.artistImages.connectionID)) {
+            if loadedArtist != artist {
+                image = nil
+                loadedArtist = artist
+            }
+            guard !isVariousArtists, model.artistImages.isSupported,
+                LibraryArtistImages.isEligible(artist)
+            else {
+                image = nil
+                return
+            }
+            for await data in model.artistImages.images(of: artist, ahead: ahead) {
+                if let data {
+                    image = await Self.decode(data)
+                } else {
+                    image = nil
+                }
+            }
+        }
+    }
+
+    private struct TaskKey: Equatable {
+        let artist: String
+        let isVariousArtists: Bool
+        let connectionID: Int
+    }
+
+    private static func decode(_ data: Data) async -> UIImage? {
+        if let cached = ArtCache.shared.cachedImage(for: data) {
+            return cached
+        }
+        guard let decoded = await UIImage(data: data)?.byPreparingForDisplay() else { return nil }
+        ArtCache.shared.store(decoded, for: data)
+        return decoded
+    }
+}
+
 /// An item of the library or search results. The song playing is marked, as in the queue.
 struct BrowseRow: View {
     let item: BrowseItem
     var icon: UIImage?
     /// The second line, when not the usual.
     var meta: String?
+    /// Upcoming artist names to prefetch alongside this row.
+    var ahead: [String] = []
 
     @Environment(RemoteSession.self) private var session
 
@@ -396,6 +511,8 @@ struct BrowseRow: View {
                         .frame(width: 24, height: 24)
                         .frame(width: 40, height: 40)
                         .background(Palette.secondaryContainer, in: .circle)
+                } else if item.kind == .artist {
+                    ArtistAvatar(artist: item.value, isVariousArtists: item.isVariousArtists, ahead: ahead)
                 } else {
                     IconTile(systemImage: item.kind.systemImage)
                 }
@@ -530,15 +647,20 @@ struct BrowseHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.displayTitle)
-                    .textStyle(.headlineSmall)
-                    .foregroundStyle(Palette.onSurface)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(count) items")
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Palette.onSurfaceVariant)
+            HStack(spacing: Metrics.space4) {
+                if item.kind == .artist, !item.isVariousArtists, LibraryArtistImages.isEligible(item.value) {
+                    ArtistAvatar(artist: item.value, size: 56)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.displayTitle)
+                        .textStyle(.headlineSmall)
+                        .foregroundStyle(Palette.onSurface)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(count) items")
+                        .textStyle(.bodyMedium)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                }
             }
             HStack(spacing: Metrics.space2) {
                 Button("Play", systemImage: "play.fill") {

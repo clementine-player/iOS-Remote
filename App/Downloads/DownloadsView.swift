@@ -200,14 +200,16 @@ private struct PhoneArtistRows: View {
 
     var body: some View {
         // Pre-group once per body pass to avoid scanning all albums and songs per artist row.
+        let artists = DownloadedSong.artists(of: songs)
         let albumsByArtist = Dictionary(grouping: DownloadedSong.albums(of: songs), by: \.artist)
         let looseByArtist = Dictionary(grouping: songs.filter(\.album.isEmpty), by: \.artist)
-        ForEach(DownloadedSong.artists(of: songs), id: \.self) { artist in
+        ForEach(Array(artists.enumerated()), id: \.element) { index, artist in
             // Counted as the library counts: albums, and songs on none.
             let count = (albumsByArtist[artist]?.count ?? 0) + (looseByArtist[artist]?.count ?? 0)
+            let ahead = Array(artists.dropFirst(index + 1).prefix(LibraryArtistImages.lookaheadCount))
             NavigationLink(value: BrowseRoute.artist(artist)) {
                 MediaRow(title: artist, meta: String(localized: "\(count) items")) {
-                    IconTile(systemImage: ItemKind.artist.systemImage)
+                    ArtistAvatar(artist: artist, ahead: ahead)
                 }
             }
             .buttonStyle(.plain)
@@ -272,15 +274,20 @@ private struct PhoneBrowseHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.space3) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .textStyle(.headlineSmall)
-                    .foregroundStyle(Palette.onSurface)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(count) items")
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Palette.onSurfaceVariant)
+            HStack(spacing: Metrics.space4) {
+                if LibraryArtistImages.isEligible(title) {
+                    ArtistAvatar(artist: title, size: 56)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .textStyle(.headlineSmall)
+                        .foregroundStyle(Palette.onSurface)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(count) items")
+                        .textStyle(.bodyMedium)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                }
             }
             if !songs.isEmpty {
                 HStack(spacing: Metrics.space2) {
@@ -380,7 +387,11 @@ private struct KeptRow: View {
         HStack(spacing: Metrics.space2) {
             NavigationLink(value: KeptRoute(ruleID: kept.id)) {
                 HStack(spacing: Metrics.space4) {
-                    IconTile(systemImage: kept.systemImage)
+                    if kept.rule.kind == .artist, LibraryArtistImages.isEligible(kept.rule.title) {
+                        ArtistAvatar(artist: kept.rule.title, fallbackImage: kept.systemImage)
+                    } else {
+                        IconTile(systemImage: kept.systemImage)
+                    }
                     VStack(alignment: .leading, spacing: Metrics.space1) {
                         Text(kept.rule.title)
                             .textStyle(.bodyLarge)

@@ -43,6 +43,7 @@ final class LibraryModel {
         let exists = await store.prepare(for: model.session.endpoint?.host ?? "", settings: model.settings)
         status = exists ? .ready : .missing
         revision += 1
+        await refreshBackgroundArtists()
     }
 
     func download() {
@@ -79,7 +80,18 @@ final class LibraryModel {
             }
             revision += 1
             downloadTask = nil
+            await refreshBackgroundArtists()
         }
+    }
+
+    private func refreshBackgroundArtists() async {
+        guard status == .ready else {
+            model.artistImages.setBackgroundArtists([])
+            return
+        }
+        let grouping = model.settings.libraryGrouping
+        let artists = (try? await store.allArtists(grouping: grouping)) ?? []
+        model.artistImages.setBackgroundArtists(artists)
     }
 
     private func show(_ progress: LibraryStore.Progress) {

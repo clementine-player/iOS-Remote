@@ -190,6 +190,13 @@ public nonisolated enum Pb_Remote_MsgType: Int, SwiftProtobuf.Enum, Swift.CaseIt
   /// Server -> client
   case cover = 450
 
+  /// Artist images, behind SERVER_FEATURE_ARTIST_IMAGES.
+  /// Client -> server
+  case requestArtistImages = 460
+
+  /// Server -> client
+  case artistImage = 470
+
   public init() {
     self = .unknown
   }
@@ -336,6 +343,9 @@ public nonisolated enum Pb_Remote_ServerFeature: Int, SwiftProtobuf.Enum, Swift.
 
   /// The server answers REQUEST_COVERS.
   case covers = 10
+
+  /// The server answers REQUEST_ARTIST_IMAGES.
+  case artistImages = 11
 
   public init() {
     self = .unspecified
@@ -4536,6 +4546,147 @@ public nonisolated struct Pb_Remote_ResponseCover: Sendable {
   fileprivate var _data: Data? = nil
 }
 
+/// Asks for artist images, such as those shown in the client's artist list.
+/// Replaces the client's last request: artists it asked for that the server
+/// hasn't started on aren't sent, unless they're asked for here too. An empty
+/// request drops them all.
+public nonisolated struct Pb_Remote_RequestArtistImages: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// In the order the client wants them. The server ignores any after the
+  /// first 100.
+  public var items: [Pb_Remote_RequestArtistImages.Item] = []
+
+  /// The length in pixels of an image's longest edge (not its total number of
+  /// pixels): images are scaled to fit a square with edges this long, keeping
+  /// their shape. The server sends at most 1000, and 200 if it isn't set.
+  public var maxSize: Int32 {
+    get {_maxSize ?? 0}
+    set {_maxSize = newValue}
+  }
+  /// Returns true if `maxSize` has been explicitly set.
+  public var hasMaxSize: Bool {self._maxSize != nil}
+  /// Clears the value of `maxSize`. Subsequent reads from it will return its default value.
+  public mutating func clearMaxSize() {self._maxSize = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated struct Item: Sendable {
+    // SwiftProtobuf.Message conformance is added in an extension below. See the
+    // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+    // methods supported on all messages.
+
+    /// The artist name, as in the library.
+    public var artist: String {
+      get {_artist ?? String()}
+      set {_artist = newValue}
+    }
+    /// Returns true if `artist` has been explicitly set.
+    public var hasArtist: Bool {self._artist != nil}
+    /// Clears the value of `artist`. Subsequent reads from it will return its default value.
+    public mutating func clearArtist() {self._artist = nil}
+
+    /// The hash of the image the client has for it, if any, from a
+    /// ResponseArtistImage for the same max_size.
+    public var knownHash: String {
+      get {_knownHash ?? String()}
+      set {_knownHash = newValue}
+    }
+    /// Returns true if `knownHash` has been explicitly set.
+    public var hasKnownHash: Bool {self._knownHash != nil}
+    /// Clears the value of `knownHash`. Subsequent reads from it will return its default value.
+    public mutating func clearKnownHash() {self._knownHash = nil}
+
+    public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+    public init() {}
+
+    fileprivate var _artist: String? = nil
+    fileprivate var _knownHash: String? = nil
+  }
+
+  public init() {}
+
+  fileprivate var _maxSize: Int32? = nil
+}
+
+/// One of the artist images asked for with REQUEST_ARTIST_IMAGES. Each is sent
+/// once it's loaded, so they can come in any order.
+public nonisolated struct Pb_Remote_ResponseArtistImage: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// As in the request.
+  public var artist: String {
+    get {_artist ?? String()}
+    set {_artist = newValue}
+  }
+  /// Returns true if `artist` has been explicitly set.
+  public var hasArtist: Bool {self._artist != nil}
+  /// Clears the value of `artist`. Subsequent reads from it will return its default value.
+  public mutating func clearArtist() {self._artist = nil}
+
+  public var status: Pb_Remote_ResponseArtistImage.Status {
+    get {_status ?? .unspecified}
+    set {_status = newValue}
+  }
+  /// Returns true if `status` has been explicitly set.
+  public var hasStatus: Bool {self._status != nil}
+  /// Clears the value of `status`. Subsequent reads from it will return its default value.
+  public mutating func clearStatus() {self._status = nil}
+
+  /// Identifies the image at this size, for known_hash. Set with STATUS_OK and
+  /// STATUS_NOT_MODIFIED.
+  public var hash: String {
+    get {_hash ?? String()}
+    set {_hash = newValue}
+  }
+  /// Returns true if `hash` has been explicitly set.
+  public var hasHash: Bool {self._hash != nil}
+  /// Clears the value of `hash`. Subsequent reads from it will return its default value.
+  public mutating func clearHash() {self._hash = nil}
+
+  /// A JPEG.
+  public var data: Data {
+    get {_data ?? Data()}
+    set {_data = newValue}
+  }
+  /// Returns true if `data` has been explicitly set.
+  public var hasData: Bool {self._data != nil}
+  /// Clears the value of `data`. Subsequent reads from it will return its default value.
+  public mutating func clearData() {self._data = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public nonisolated enum Status: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+    case unspecified = 0
+
+    /// The image is in data.
+    case ok = 1
+
+    /// The image is still the one with known_hash.
+    case notModified = 2
+
+    /// No image is available for this artist, or it couldn't be loaded.
+    case noImage = 3
+
+    public init() {
+      self = .unspecified
+    }
+
+  }
+
+  public init() {}
+
+  fileprivate var _artist: String? = nil
+  fileprivate var _status: Pb_Remote_ResponseArtistImage.Status? = nil
+  fileprivate var _hash: String? = nil
+  fileprivate var _data: Data? = nil
+}
+
 /// The message itself
 public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -4543,7 +4694,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // methods supported on all messages.
 
   public var version: Int32 {
-    get {_storage._version ?? 26}
+    get {_storage._version ?? 27}
     set {_uniqueStorage()._version = newValue}
   }
   /// Returns true if `version` has been explicitly set.
@@ -5159,6 +5310,25 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   /// Clears the value of `responseCover`. Subsequent reads from it will return its default value.
   public mutating func clearResponseCover() {_uniqueStorage()._responseCover = nil}
 
+  /// Artist images
+  public var requestArtistImages: Pb_Remote_RequestArtistImages {
+    get {_storage._requestArtistImages ?? Pb_Remote_RequestArtistImages()}
+    set {_uniqueStorage()._requestArtistImages = newValue}
+  }
+  /// Returns true if `requestArtistImages` has been explicitly set.
+  public var hasRequestArtistImages: Bool {_storage._requestArtistImages != nil}
+  /// Clears the value of `requestArtistImages`. Subsequent reads from it will return its default value.
+  public mutating func clearRequestArtistImages() {_uniqueStorage()._requestArtistImages = nil}
+
+  public var responseArtistImage: Pb_Remote_ResponseArtistImage {
+    get {_storage._responseArtistImage ?? Pb_Remote_ResponseArtistImage()}
+    set {_uniqueStorage()._responseArtistImage = newValue}
+  }
+  /// Returns true if `responseArtistImage` has been explicitly set.
+  public var hasResponseArtistImage: Bool {_storage._responseArtistImage != nil}
+  /// Clears the value of `responseArtistImage`. Subsequent reads from it will return its default value.
+  public mutating func clearResponseArtistImage() {_uniqueStorage()._responseArtistImage = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5171,7 +5341,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
 fileprivate nonisolated let _protobuf_package = "pb.remote"
 
 nonisolated extension Pb_Remote_MsgType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{1}REPORT_SYNC_EDITS_RESULT\0\u{2}\u{6}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{1}SYNC_EDITS\0\u{2}\u{7}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0\u{2}\u{a}REQUEST_COVERS\0\u{2}\u{a}COVER\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{1}REPORT_SYNC_EDITS_RESULT\0\u{2}\u{6}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{1}SYNC_EDITS\0\u{2}\u{7}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0\u{2}\u{a}REQUEST_COVERS\0\u{2}\u{a}COVER\0\u{2}\u{a}REQUEST_ARTIST_IMAGES\0\u{2}\u{a}ARTIST_IMAGE\0")
 }
 
 nonisolated extension Pb_Remote_EngineState: SwiftProtobuf._ProtoNameProviding {
@@ -5199,7 +5369,7 @@ nonisolated extension Pb_Remote_GlobalSearchStatus: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension Pb_Remote_ServerFeature: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0\u{1}SERVER_FEATURE_SYNC_EDITS\0\u{1}SERVER_FEATURE_COVERS\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0\u{1}SERVER_FEATURE_SYNC_EDITS\0\u{1}SERVER_FEATURE_COVERS\0\u{1}SERVER_FEATURE_ARTIST_IMAGES\0")
 }
 
 nonisolated extension Pb_Remote_RendererFeature: SwiftProtobuf._ProtoNameProviding {
@@ -9259,9 +9429,140 @@ nonisolated extension Pb_Remote_ResponseCover.Status: SwiftProtobuf._ProtoNamePr
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STATUS_UNSPECIFIED\0\u{1}STATUS_OK\0\u{1}STATUS_NOT_MODIFIED\0\u{1}STATUS_NO_COVER\0")
 }
 
+nonisolated extension Pb_Remote_RequestArtistImages: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestArtistImages"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}items\0\u{3}max_size\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeRepeatedMessageField(value: &self.items) }()
+      case 2: try { try decoder.decodeSingularInt32Field(value: &self._maxSize) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    if !self.items.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.items, fieldNumber: 1)
+    }
+    try { if let v = self._maxSize {
+      try visitor.visitSingularInt32Field(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_RequestArtistImages, rhs: Pb_Remote_RequestArtistImages) -> Bool {
+    if lhs.items != rhs.items {return false}
+    if lhs._maxSize != rhs._maxSize {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_RequestArtistImages.Item: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = Pb_Remote_RequestArtistImages.protoMessageName + ".Item"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}artist\0\u{3}known_hash\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._artist) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self._knownHash) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._artist {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._knownHash {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_RequestArtistImages.Item, rhs: Pb_Remote_RequestArtistImages.Item) -> Bool {
+    if lhs._artist != rhs._artist {return false}
+    if lhs._knownHash != rhs._knownHash {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_ResponseArtistImage: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".ResponseArtistImage"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}artist\0\u{1}status\0\u{1}hash\0\u{1}data\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._artist) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self._status) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self._hash) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self._data) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._artist {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._status {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._hash {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._data {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 4)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_ResponseArtistImage, rhs: Pb_Remote_ResponseArtistImage) -> Bool {
+    if lhs._artist != rhs._artist {return false}
+    if lhs._status != rhs._status {return false}
+    if lhs._hash != rhs._hash {return false}
+    if lhs._data != rhs._data {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_ResponseArtistImage.Status: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0STATUS_UNSPECIFIED\0\u{1}STATUS_OK\0\u{1}STATUS_NOT_MODIFIED\0\u{1}STATUS_NO_IMAGE\0")
+}
+
 nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Message"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0\u{3}response_sync_edits\0\u{3}request_report_sync_edits_result\0\u{3}request_covers\0\u{3}response_cover\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0\u{3}response_sync_edits\0\u{3}request_report_sync_edits_result\0\u{3}request_covers\0\u{3}response_cover\0\u{3}request_artist_images\0\u{3}response_artist_image\0")
 
   fileprivate class _StorageClass {
     var _version: Int32? = nil
@@ -9332,6 +9633,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
     var _requestReportSyncEditsResult: Pb_Remote_RequestReportSyncEditsResult? = nil
     var _requestCovers: Pb_Remote_RequestCovers? = nil
     var _responseCover: Pb_Remote_ResponseCover? = nil
+    var _requestArtistImages: Pb_Remote_RequestArtistImages? = nil
+    var _responseArtistImage: Pb_Remote_ResponseArtistImage? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -9410,6 +9713,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       _requestReportSyncEditsResult = source._requestReportSyncEditsResult
       _requestCovers = source._requestCovers
       _responseCover = source._responseCover
+      _requestArtistImages = source._requestArtistImages
+      _responseArtistImage = source._responseArtistImage
     }
   }
 
@@ -9496,6 +9801,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         case 88: try { try decoder.decodeSingularMessageField(value: &_storage._requestReportSyncEditsResult) }()
         case 89: try { try decoder.decodeSingularMessageField(value: &_storage._requestCovers) }()
         case 90: try { try decoder.decodeSingularMessageField(value: &_storage._responseCover) }()
+        case 91: try { try decoder.decodeSingularMessageField(value: &_storage._requestArtistImages) }()
+        case 92: try { try decoder.decodeSingularMessageField(value: &_storage._responseArtistImage) }()
         default: break
         }
       }
@@ -9712,6 +10019,12 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._responseCover {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 90)
       } }()
+      try { if let v = _storage._requestArtistImages {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 91)
+      } }()
+      try { if let v = _storage._responseArtistImage {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 92)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -9789,6 +10102,8 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._requestReportSyncEditsResult != rhs_storage._requestReportSyncEditsResult {return false}
         if _storage._requestCovers != rhs_storage._requestCovers {return false}
         if _storage._responseCover != rhs_storage._responseCover {return false}
+        if _storage._requestArtistImages != rhs_storage._requestArtistImages {return false}
+        if _storage._responseArtistImage != rhs_storage._responseArtistImage {return false}
         return true
       }
       if !storagesAreEqual {return false}
