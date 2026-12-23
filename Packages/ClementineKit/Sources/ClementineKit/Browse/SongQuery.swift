@@ -21,6 +21,8 @@ public struct BrowseItem: Sendable, Hashable {
     public var album: String
     /// For a group, how many items are below it.
     public var itemCount: Int?
+    /// For a song, its number on its album, when known.
+    public var track: Int?
 
     /// This item's own value, such as the artist's name; empty when unknown.
     public var value: String {
@@ -54,12 +56,24 @@ public struct BrowseLevel: Sendable, Hashable {
     public var opened: BrowseItem?
     public var kind: ItemKind
     public var items: [BrowseItem]
+    /// What the items are listed under, when they're an artist's songs: their albums (or years), in
+    /// order. Together they hold every item.
+    public var sections: [BrowseSection]
 
-    public init(opened: BrowseItem?, kind: ItemKind, items: [BrowseItem]) {
+    public init(opened: BrowseItem?, kind: ItemKind, items: [BrowseItem], sections: [BrowseSection] = []) {
         self.opened = opened
         self.kind = kind
         self.items = items
+        self.sections = sections
     }
+}
+
+/// Some of a level's items under what groups them, such as an artist's songs on one album.
+public struct BrowseSection: Sendable, Hashable {
+    /// The group, which can be added, downloaded or kept as when it's an item of its own.
+    public var item: BrowseItem
+    /// Where its items are in the level's.
+    public var range: Range<Int>
 }
 
 /// Browses a table of songs level by level, grouping by one field per level: the Android app's
@@ -106,9 +120,7 @@ struct SongQuery {
         }
         sql += ", CAST(filename AS TEXT), artist, album"
         // Fold child counts into the main query to avoid an N+1 query per artist/album row.
-        if !isSongLevel {
-            sql += ", COUNT(DISTINCT(\(self.sql(fields[level + 1]))))"
-        }
+        sql += isSongLevel ? ", track" : ", COUNT(DISTINCT(\(self.sql(fields[level + 1]))))"
         sql += " FROM \(table)"
         sql += whereClause(selection)
         // Names in order for the phone's language, whatever their case or accents (Database), then
@@ -136,8 +148,12 @@ struct SongQuery {
                 url: row[fields.count + 1] ?? "",
                 artist: row[fields.count + 2] ?? "",
                 album: row[fields.count + 3] ?? "")
+            let number = row[fields.count + 4].flatMap { Int($0) } ?? 0
             if !isSongLevel {
-                item.itemCount = row[fields.count + 4].flatMap { Int($0) } ?? 0
+                item.itemCount = number
+            } else if number > 0 {
+                // Clementine has 0 or -1 for songs without a number.
+                item.track = number
             }
             return item
         }
@@ -164,14 +180,47 @@ struct SongQuery {
 struct SongBrowser {
     let query: SongQuery
 
-    /// The level below [opened], or the top level for nil.
+    /// The level below [opened], or the top level for nil. An artist opens to all their songs, in
+    /// sections by the level between, such as their albums.
     func level(below opened: BrowseItem?, in database: Database) throws -> BrowseLevel {
         let level = opened.map { $0.level + 1 } ?? 0
         guard level >= 0, level < query.fields.count else {
             return BrowseLevel(opened: opened, kind: .song, items: [])
         }
+        if let opened, opensToSongs(opened) {
+            return try songsLevel(of: opened, in: database)
+        }
         let items = try query.items(in: database, level: level, selection: opened?.selection ?? [])
         return BrowseLevel(opened: opened, kind: query.kind(ofLevel: level), items: items)
+    }
+
+    /// Whether [item] is an artist with a level between them and their songs. Not Various artists,
+    /// which holds every compilation: its albums have little to do with each other, and there can
+    /// be very many.
+    private func opensToSongs(_ item: BrowseItem) -> Bool {
+        query.kind(ofLevel: item.level) == .artist && !item.isVariousArtists && item.level + 1 < query.songLevel
+    }
+
+    /// All the songs of [artist], in sections by the level below it.
+    private func songsLevel(of artist: BrowseItem, in database: Database) throws -> BrowseLevel {
+        let level = artist.level + 1
+        let groups = try query.items(in: database, level: level, selection: artist.selection)
+        var songs = Dictionary(
+            grouping: try query.items(in: database, level: query.songLevel, selection: artist.selection),
+            by: { $0.selection[level] })
+        var items: [BrowseItem] = []
+        var sections: [BrowseSection] = []
+        for var group in groups {
+            // Taken out, as a missing name and an empty one are two groups with the same name.
+            guard let own = songs.removeValue(forKey: group.value) else { continue }
+            if group.kind == .year {
+                // All the year's songs are listed, not only those on the album it came with.
+                group.album = ""
+            }
+            sections.append(BrowseSection(item: group, range: items.count..<items.count + own.count))
+            items += own
+        }
+        return BrowseLevel(opened: artist, kind: .song, items: items, sections: sections)
     }
 
     /// The songs [items] are, or group.

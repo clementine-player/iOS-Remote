@@ -136,6 +136,15 @@ public enum Messages {
         }
     }
 
+    /// Asks for the covers of songs in the library, at most [maxSize] pixels on their longest
+    /// edge, instead of those asked for before.
+    static func requestCovers(_ items: [Pb_Remote_RequestCovers.Item], maxSize: Int) -> RemoteMessage {
+        RemoteMessage(.requestCovers) {
+            $0.requestCovers.items = items
+            $0.requestCovers.maxSize = Int32(maxSize)
+        }
+    }
+
     public static func volume(_ percent: Int) -> RemoteMessage {
         RemoteMessage(.setVolume) { $0.requestSetVolume.volume = Int32(percent) }
     }

@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The rows of a level of the library or search results. Groups open the level below; songs
 /// play, or are added to the playlist, as [SongTap] says. Touching and holding a row offers what
-/// else can be done with it. In edit mode, rows are selected instead.
+/// else can be done with it. In edit mode, rows are selected instead. An artist's songs are under
+/// headers for their albums.
 struct BrowseRows: View {
     let level: BrowseLevel
     @Binding var selection: Set<Int>
@@ -23,14 +24,26 @@ struct BrowseRows: View {
     /// Whether the songs follow each other, as an album's do, so tapping one can play those after
     /// it too. A search's matches don't.
     var playsOn = true
+    /// Downloads the songs of an album or year the songs are under, when they can be.
+    var download: ((BrowseItem) -> Void)?
     /// Adds the songs of the items to a playlist, doing an action.
     let add: ([BrowseItem], PlaylistTarget, AddAction) -> Void
 
     @Environment(AppModel.self) private var model
+    @State private var covers = AlbumCovers()
     @AppStorage(SettingKey.songTap) private var songTap = SongTap.playFromHere
 
     var body: some View {
-        if alphabetical, level.kind.isAlphabetical {
+        if !level.sections.isEmpty {
+            let items = Array(level.items.enumerated())
+            ForEach(level.sections, id: \.range) { section in
+                Section {
+                    rows(Array(items[section.range]), in: section)
+                } header: {
+                    header(of: section)
+                }
+            }
+        } else if alphabetical, level.kind.isAlphabetical {
             ForEach(sections, id: \.letter) { section in
                 Section {
                     rows(section.rows)
@@ -65,20 +78,74 @@ struct BrowseRows: View {
         return String(first).uppercased()
     }
 
-    private func rows(_ rows: [(offset: Int, element: BrowseItem)]) -> some View {
+    private func header(of section: BrowseSection) -> some View {
+        BrowseSectionHeader(title: section.item.displayTitle) {
+            guard section.item.kind == .album else { return nil }
+            return await covers.cover(
+                of: section.item.value, by: [level.opened?.value ?? "", section.item.artist], in: model)
+        } updates: {
+            // Without a name, there's no album to have a cover.
+            guard section.item.kind == .album, !section.item.value.isEmpty else { return nil }
+            let after = level.sections.drop { $0.range.lowerBound <= section.range.lowerBound }.prefix(3)
+            return model.covers.covers(of: songURL(section), ahead: after.map(songURL))
+        } action: {
+            if isEditing {
+                let isSelected = selection.isSuperset(of: section.range)
+                Button("Select", systemImage: isSelected ? "checkmark.circle.fill" : "circle") {
+                    if isSelected {
+                        selection.subtract(section.range)
+                    } else {
+                        selection.formUnion(section.range)
+                    }
+                }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            } else {
+                Menu("More options", systemImage: "ellipsis") {
+                    BrowseAddActions(item: section.item) { add([section.item], $0, $1) }
+                    let keep = canKeep(section.item) ? keep : nil
+                    if download != nil || keep != nil {
+                        Divider()
+                    }
+                    if let download {
+                        Button("Download", systemImage: "arrow.down") { download(section.item) }
+                    }
+                    if let keep {
+                        KeepButton { keep(section.item) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A song of [section], which stands for its album.
+    private func songURL(_ section: BrowseSection) -> String {
+        level.items[section.range.lowerBound].url
+    }
+
+    /// A song's row under its album or year.
+    @ViewBuilder
+    private func row(_ item: BrowseItem, in section: BrowseSection?) -> some View {
+        if let section {
+            BrowseSongRow(item: item, section: section.item, artist: level.opened?.value ?? "")
+        } else {
+            BrowseRow(item: item, icon: icon(item), meta: meta(item))
+        }
+    }
+
+    private func rows(_ rows: [(offset: Int, element: BrowseItem)], in section: BrowseSection? = nil) -> some View {
         ForEach(rows, id: \.offset) { index, item in
             Group {
                 if isEditing {
                     // Let List handle edit-mode selection via .tag(index); a Button intercepts
                     // row taps.
-                    BrowseRow(item: item, icon: icon(item), meta: meta(item))
+                    row(item, in: section)
                 } else if item.kind == .song {
                     Button {
                         let songs = playsOn && songTap.takesSongsAfter ? Array(level.items[index...]) : [item]
                         let (target, action) = model.tapTarget(songTap.action)
                         add(songs, target, action)
                     } label: {
-                        BrowseRow(item: item, icon: icon(item), meta: meta(item))
+                        row(item, in: section)
                     }
                     .accessibilityHint(songTap.hint(playsOn: playsOn))
                 } else if let opens {
@@ -103,6 +170,7 @@ struct BrowseRows: View {
             }
             .listRowBackground(selection.contains(index) ? Palette.secondaryContainer : Palette.surface)
             .listRowSeparator(.hidden)
+            .listRowInsets(section == nil ? nil : AlbumSongRow.insets)
             .tag(index)
         }
     }
@@ -115,6 +183,185 @@ extension SongTap {
         case .add: "Adds it to the playlist"
         case .playFromHere, .playFromHereInPlaylist: playsOn ? "Plays it and the songs after it" : "Plays it"
         }
+    }
+}
+
+/// The covers of albums with songs on this phone, downloaded or kept, which show even if this
+/// Clementine can't send its library's ([LibraryCovers]). What's on the phone is listed once, so
+/// it's made for each page.
+@MainActor
+final class AlbumCovers {
+    private struct Album: Hashable {
+        var title: String
+        var artist: String
+    }
+
+    private var songs: Task<[Album: KeptSong], Never>?
+
+    /// The cover of the album [title] by any of [artists], if the phone has one of its songs.
+    func cover(of title: String, by artists: [String], in model: AppModel) async -> UIImage? {
+        guard !title.isEmpty else { return nil }
+        let songs = songs ?? Task {
+            let onPhone = await model.downloads.savedSongs().map(KeptSong.init) + model.syncer.allSongs()
+            return Dictionary(
+                onPhone.map { (Album(title: $0.album, artist: $0.artist), $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        self.songs = songs
+        let found = await songs.value
+        for artist in artists {
+            if let song = found[Album(title: title, artist: artist)] {
+                return await Self.cover(of: song)
+            }
+        }
+        return nil
+    }
+
+    /// The cover of [song], small, as a header shows it.
+    static func cover(of song: KeptSong) async -> UIImage? {
+        guard let data = await song.cover() else { return nil }
+        return await thumbnail(data)
+    }
+
+    static func thumbnail(_ data: Data) async -> UIImage? {
+        await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 144, height: 144))
+    }
+}
+
+/// The header of an album (or year) in an artist's songs, with its cover, if there is one, and a
+/// button for all of it.
+struct BrowseSectionHeader<Action: View>: View {
+    let title: String
+    /// Reads the cover on the phone.
+    let cover: () async -> UIImage?
+    /// The cover in Clementine's library, as it comes.
+    var updates: () -> AsyncStream<Data>? = { nil }
+    @ViewBuilder let action: Action
+    @State private var phoneCover: UIImage?
+    @State private var libraryCover: UIImage?
+
+    var body: some View {
+        HStack(spacing: Metrics.space3) {
+            if let image = libraryCover ?? phoneCover {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 48, height: 48)
+                    .clipShape(.rect(cornerRadius: Metrics.shapeSmall))
+                    .accessibilityHidden(true)
+            }
+            Text(title)
+                .textStyle(.titleMedium)
+                .foregroundStyle(Palette.onSurface)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            action
+                .labelStyle(.iconOnly)
+                .foregroundStyle(Palette.onSurfaceVariant)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.rect)
+                // Which album it's for.
+                .accessibilityHint(Text(verbatim: title))
+        }
+        .listRowInsets(EdgeInsets(top: Metrics.space2, leading: Metrics.space4, bottom: Metrics.space1, trailing: Metrics.space2))
+        .task(id: title) { phoneCover = await cover() }
+        .task(id: title) {
+            libraryCover = nil
+            guard let updates = updates() else { return }
+            for await data in updates {
+                libraryCover = await AlbumCovers.thumbnail(data)
+            }
+        }
+    }
+}
+
+extension View {
+    /// While [compact], lets the rows of a list be as small as an [AlbumSongRow], with little space
+    /// between albums.
+    func albumSongList(_ compact: Bool = true) -> some View {
+        transformEnvironment(\.defaultMinListRowHeight) { if compact { $0 = AlbumSongRow.height } }
+            .listSectionSpacing(compact ? .custom(0) : .default)
+    }
+}
+
+/// A song under its album's header: small, as the header says the rest, but still tall enough to
+/// tap. It has its number on the album, or a note where that isn't known.
+struct AlbumSongRow: View {
+    static let height: CGFloat = 40
+    /// The rows touch, so a long album fits on the screen.
+    static let insets = EdgeInsets(top: 0, leading: Metrics.space4, bottom: 0, trailing: Metrics.space4)
+
+    let title: String
+    var meta = ""
+    var number: Int?
+    var playing = false
+
+    var body: some View {
+        HStack(spacing: Metrics.space3) {
+            Group {
+                if playing {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(Palette.primary)
+                        .symbolEffect(.variableColor.iterative, options: .repeating)
+                        .accessibilityLabel("Playing")
+                } else if let number {
+                    Text(verbatim: String(number))
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "music.note")
+                        .accessibilityHidden(true)
+                }
+            }
+            .textStyle(.bodyMedium)
+            .foregroundStyle(Palette.onSurfaceVariant)
+            .frame(minWidth: 24)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title)
+                    .textStyle(.bodyMedium)
+                    .fontWeight(playing ? .medium : .regular)
+                    .foregroundStyle(playing ? Palette.primary : Palette.onSurface)
+                    .lineLimit(1)
+                if !meta.isEmpty {
+                    Text(meta)
+                        .textStyle(.labelMedium)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                        .lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: Self.height)
+        .contentShape(.rect)
+    }
+}
+
+/// A song under its album or year in an artist's songs: its number on the album, and only what
+/// the headers don't say already.
+private struct BrowseSongRow: View {
+    let item: BrowseItem
+    let section: BrowseItem
+    /// The artist opened.
+    let artist: String
+
+    @Environment(RemoteSession.self) private var session
+
+    var body: some View {
+        // Numbers from several albums, in a year, would be in no order.
+        AlbumSongRow(
+            title: item.displayTitle, meta: meta, number: section.kind == .album ? item.track : nil,
+            playing: session.song.map(item.matches) ?? false)
+    }
+
+    private var meta: String {
+        var parts: [String] = []
+        if item.artist != artist, !item.artist.isEmpty {
+            parts.append(item.artist)
+        }
+        if section.kind != .album, !item.album.isEmpty {
+            parts.append(item.album)
+        }
+        return parts.joined(separator: " / ")
     }
 }
 

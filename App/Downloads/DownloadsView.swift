@@ -189,9 +189,8 @@ private struct KeptRoute: Hashable {
 
 /// A level of the songs on this phone, under the artists at the top, as the library has.
 private enum BrowseRoute: Hashable {
-    /// An artist's albums, then their songs on no album.
+    /// An artist's songs, under their albums, then those on no album.
     case artist(String)
-    case album(PhoneAlbum.ID)
 }
 
 /// The top level of the songs on this phone, as the library's: its artists to open, then the
@@ -220,7 +219,7 @@ private struct PhoneArtistRows: View {
 }
 
 /// A level of the songs on this phone, laid out as the library's: its name, what's in it, Play
-/// and Shuffle, then the albums to open or the songs to play on the phone.
+/// and Shuffle, then the songs to play on the phone, under their albums.
 private struct PhoneBrowseView: View {
     let route: BrowseRoute
     @Environment(AppModel.self) private var model
@@ -236,25 +235,28 @@ private struct PhoneBrowseView: View {
                 // The albums' songs in their order, then those on no album.
                 let loose = songs.filter { $0.artist == name && $0.album.isEmpty }
                 let inOrder = own.flatMap(\.songs) + loose
-                PhoneBrowseHeader(title: name, count: own.count + loose.count, songs: inOrder)
-                ForEach(own) { album in
-                    NavigationLink(value: BrowseRoute.album(album.id)) {
-                        MediaRow(title: album.title, meta: String(localized: "\(album.songs.count) items")) {
-                            IconTile(systemImage: ItemKind.album.systemImage)
+                let sections = own + (loose.isEmpty ? [] : [PhoneAlbum(id: .init(title: "", artist: name), songs: loose)])
+                PhoneBrowseHeader(title: name, count: inOrder.count, songs: inOrder)
+                ForEach(Array(sections.enumerated()), id: \.element.id) { index, album in
+                    Section {
+                        PhoneSongRows(
+                            songs: album.songs, playing: inOrder,
+                            from: sections[..<index].reduce(0) { $0 + $1.songs.count }, underAlbum: true)
+                    } header: {
+                        BrowseSectionHeader(title: album.title.isEmpty ? String(localized: "Unknown") : album.title) {
+                            guard !album.title.isEmpty, let song = album.songs.first else { return nil }
+                            return await AlbumCovers.cover(of: KeptSong(song))
+                        } action: {
+                            Menu("More options", systemImage: "ellipsis") {
+                                PhonePlayButtons(songs: album.songs)
+                            }
                         }
                     }
-                    .buttonStyle(.plain)
-                    .listRowBackground(Palette.surface)
-                    .listRowSeparator(.hidden)
                 }
-                PhoneSongRows(songs: loose, playing: inOrder, from: inOrder.count - loose.count)
-            case .album(let id):
-                let albumSongs = albums.first { $0.id == id }?.songs ?? []
-                PhoneBrowseHeader(title: id.title, count: albumSongs.count, songs: albumSongs)
-                PhoneSongRows(songs: albumSongs)
             }
         }
         .listStyle(.plain)
+        .albumSongList()
         .surfaceBackground()
         .navigationTitle(Text(verbatim: ""))
         .navigationBarTitleDisplayMode(.inline)
@@ -282,22 +284,7 @@ private struct PhoneBrowseHeader: View {
             }
             if !songs.isEmpty {
                 HStack(spacing: Metrics.space2) {
-                    Button {
-                        model.playOnPhone(songs.map(KeptSong.init), from: 0)
-                    } label: {
-                        Label("Play", systemImage: "play.fill")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Button {
-                        model.playOnPhone(songs.map(KeptSong.init), from: 0, shuffled: true)
-                    } label: {
-                        Label(
-                            String(
-                                localized: "Shuffle",
-                                comment: "Button: plays, on the phone, the songs of something kept on it, in random order."),
-                            systemImage: "shuffle")
-                    }
-                    .buttonStyle(.bordered)
+                    PhonePlayButtons(songs: songs)
                 }
                 .controlSize(.regular)
             }
@@ -309,15 +296,43 @@ private struct PhoneBrowseHeader: View {
     }
 }
 
+/// Play and Shuffle, for [songs] on this phone.
+private struct PhonePlayButtons: View {
+    let songs: [DownloadedSong]
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Button {
+            model.playOnPhone(songs.map(KeptSong.init), from: 0)
+        } label: {
+            Label("Play", systemImage: "play.fill")
+        }
+        .buttonStyle(.borderedProminent)
+        Button {
+            model.playOnPhone(songs.map(KeptSong.init), from: 0, shuffled: true)
+        } label: {
+            Label(
+                String(
+                    localized: "Shuffle",
+                    comment: "Button: plays, on the phone, the songs of something kept on it, in random order."),
+                systemImage: "shuffle")
+        }
+        .buttonStyle(.bordered)
+    }
+}
+
 /// Songs on this phone, to play there from the one tapped: of [playing], from [offset] in it,
 /// when they're part of a longer list. The song playing is marked.
 private struct PhoneSongRows: View {
     let songs: [DownloadedSong]
     var playing: [DownloadedSong]?
     var offset = 0
+    /// Whether they're under headers saying whose they are, and on what album.
+    var underAlbum = false
     @Environment(AppModel.self) private var model
 
-    init(songs: [DownloadedSong], playing: [DownloadedSong]? = nil, from offset: Int = 0) {
+    init(songs: [DownloadedSong], playing: [DownloadedSong]? = nil, from offset: Int = 0, underAlbum: Bool = false) {
+        self.underAlbum = underAlbum
         self.songs = songs
         self.playing = playing
         self.offset = offset
@@ -328,13 +343,19 @@ private struct PhoneSongRows: View {
             Button {
                 model.playOnPhone((playing ?? songs).map(KeptSong.init), from: offset + index)
             } label: {
-                MediaRow(title: song.title, meta: meta(song), playing: model.phonePlayer.playing == song.file.absoluteString) {
-                    SongThumbnail()
+                let playing = model.phonePlayer.playing == song.file.absoluteString
+                if underAlbum {
+                    AlbumSongRow(title: song.title, playing: playing)
+                } else {
+                    MediaRow(title: song.title, meta: meta(song), playing: playing) {
+                        SongThumbnail()
+                    }
                 }
             }
             .buttonStyle(.plain)
             .listRowBackground(Palette.surface)
             .listRowSeparator(.hidden)
+            .listRowInsets(underAlbum ? AlbumSongRow.insets : nil)
         }
     }
 

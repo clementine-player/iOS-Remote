@@ -224,13 +224,15 @@ struct SearchListView: View {
                         return nil
                     },
                     opens: { .opened($0) },
-                    playsOn: playsOn
+                    playsOn: playsOn,
+                    download: results.download.map { download in { item in Task { await download([item]) } } }
                 ) { items, target, action in
                     Task { await results.add(items, to: target, action: action) }
                 }
             }
         }
         .listStyle(.plain)
+        .albumSongList(level?.sections.isEmpty == false)
         .surfaceBackground()
         .environment(\.editMode, $editMode)
         .hidesTabBar(whileSelecting: editMode.isEditing)

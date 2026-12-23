@@ -26,6 +26,8 @@ final class AppModel {
     let renderer: Renderer
     /// Clementine's internet services.
     let internet: InternetBrowser
+    /// The covers of the albums in Clementine's library.
+    let covers: LibraryCovers
     /// Syncs songs from Clementine to the phone, while connected to it.
     let syncer: Syncer
     /// Plays the songs kept on this phone, without Clementine.
@@ -102,6 +104,7 @@ final class AppModel {
             server: { session.connectedEndpoint ?? session.endpoint }
         ) { session.send($0) }
         internet = InternetBrowser { session.send($0) }
+        covers = LibraryCovers(folder: .cachesDirectory.appending(path: "covers")) { session.send($0) }
         syncer = Syncer(
             session: session, store: TestingFeatures.enabled ? Self.openSyncStore() : nil, folder: Self.syncedFolder)
         // What's kept shows before connecting, for the Clementine last connected.
@@ -115,9 +118,10 @@ final class AppModel {
         phonePlayer.onUpdate = { nowPlaying.update() }
         phonePlayer.onActivateAudio = { [weak self] in self?.activatePlaybackSession(for: .phone) }
         syncer.networkAllows = { [network] in network.allows($0) }
-        session.addObserver { [weak self, renderer, internet] message in
+        session.addObserver { [weak self, renderer, internet, covers] message in
             renderer.handle(message)
             internet.handle(message)
+            covers.handle(message)
             if let self {
                 phonePlaylist.handle(message, in: self.session)
             }

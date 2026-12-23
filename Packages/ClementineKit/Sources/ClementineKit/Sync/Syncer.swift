@@ -210,6 +210,12 @@ public final class Syncer {
         }
     }
 
+    /// Every song kept on this phone from this Clementine.
+    public func allSongs() async -> [KeptSong] {
+        guard let store, !serverID.isEmpty else { return [] }
+        return ((try? await store.items(serverID: serverID)) ?? []).map { KeptSong($0, in: folder) }
+    }
+
     // Serialize keep/remove/syncNow sequentially so concurrent keep() calls cannot collide on
     // rule.position and remove() never races an active SyncEngine.
     private func enqueueMutation(_ operation: @escaping @MainActor () async -> Void) {
