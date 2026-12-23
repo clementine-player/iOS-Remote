@@ -182,9 +182,12 @@ From the Library and Album boards. Clementine's library, copied to the phone.
 - `.searchable` (at the top level) searches the whole library as you type, matching as the
   Search tab does, and shows the results as it does, in sections (see Search). An artist or album
   found opens to its songs, with Play, Add to playlist and Download.
-- Rows: artists (round `secondary-container` tile, person glyph), albums and years (disc glyph),
-  genres (note glyph), each with "*n* items"; songs as media rows with "artist / album". The song
-  playing is marked as in the queue, here and in search results.
+- Rows: artists (round `secondary-container` tile with their photo from Clementine when available,
+  falling back to a person glyph), albums and years (disc glyph), genres (note glyph), each with
+  "*n* items"; songs as media rows with "artist / album". The song playing is marked as in the
+  queue, here and in search results. Clementine sends the images of visible artists (and the next
+  few) first, then gently fills the rest of the library in the background when idle, keeping them
+  cached on the phone. From a Clementine too old for that, artists show the person glyph.
 - Tapping a group pushes the level below. Its header: title, "*n* items", and **Play** (filled),
   **Add to playlist** (tonal) and **Download** (tonal, its icon only) buttons for everything in it.
 - Tapping a song does what **When I tap a song** in Settings says:

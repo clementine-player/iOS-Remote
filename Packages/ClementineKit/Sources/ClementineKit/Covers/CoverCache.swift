@@ -44,6 +44,12 @@ actor CoverCache {
         trim()
     }
 
+    /// Whether a cover for [songURL] in [serverID]'s library is kept on disk, without updating its
+    /// last-used time.
+    func contains(_ songURL: String, serverID: String) -> Bool {
+        FileManager.default.fileExists(atPath: file(songURL, serverID).path)
+    }
+
     func remove(_ songURL: String, serverID: String) {
         try? FileManager.default.removeItem(at: file(songURL, serverID))
     }

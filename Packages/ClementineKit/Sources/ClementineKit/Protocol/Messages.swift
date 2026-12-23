@@ -18,7 +18,7 @@ public typealias DownloadItem = Pb_Remote_DownloadItem
 
 public enum RemoteProtocol {
     /// The protocol version the app speaks, which it puts on what it sends.
-    public static let version: Int32 = 26
+    public static let version: Int32 = 27
 
     /// The oldest protocol version the app talks to: Clementine 1.3's. Fixed, not [version], which
     /// goes up when the app takes a newer Clementine's protocol. A newer Clementine's version says
@@ -142,6 +142,15 @@ public enum Messages {
         RemoteMessage(.requestCovers) {
             $0.requestCovers.items = items
             $0.requestCovers.maxSize = Int32(maxSize)
+        }
+    }
+
+    /// Asks for the images of artists in the library, at most [maxSize] pixels on their longest
+    /// edge, instead of those asked for before.
+    static func requestArtistImages(_ items: [Pb_Remote_RequestArtistImages.Item], maxSize: Int) -> RemoteMessage {
+        RemoteMessage(.requestArtistImages) {
+            $0.requestArtistImages.items = items
+            $0.requestArtistImages.maxSize = Int32(maxSize)
         }
     }
 

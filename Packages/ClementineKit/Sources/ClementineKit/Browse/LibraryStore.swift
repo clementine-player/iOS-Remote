@@ -101,6 +101,19 @@ public actor LibraryStore {
         "albumartist": "CASE WHEN effective_compilation = 1 THEN char(1) WHEN albumartist <> '' THEN albumartist ELSE artist END",
     ]
 
+    /// All distinct non-empty artist names shown by the library's Artists list for [grouping]
+    /// (effective album artist by default, or track artist for artist-based groupings), excluding
+    /// compilations' synthetic Various artists group, in localized order.
+    public func allArtists(grouping: LibraryGrouping = .standard) throws -> [String] {
+        let expression = grouping.fields.contains("artist") ? "artist" : Self.groupArtist
+        return try open().query("""
+            SELECT DISTINCT \(expression) AS name
+            FROM songs
+            WHERE effective_compilation = 0 AND name <> ''
+            ORDER BY name COLLATE LOCALIZED ASC, name ASC
+            """).compactMap { $0.first ?? nil }
+    }
+
     /// The albums of the songs [item] groups, by album artist (the artist where there's none), as
     /// Clementine files them for syncing: one album here can be several there.
     public func albums(of item: BrowseItem, grouping: LibraryGrouping) throws -> [(albumArtist: String, album: String)] {

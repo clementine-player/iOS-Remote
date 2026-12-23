@@ -103,9 +103,13 @@ struct SearchSectionsList: View {
                 // The top result is shown once, above.
                 let items = all.first == top ? Array(all.dropFirst()) : all
                 if !items.isEmpty {
+                    let visible = Array(items.prefix(Self.shown))
                     Section {
-                        ForEach(items.prefix(Self.shown), id: \.self) { item in
-                            SearchRow(item: item, section: section, results: results)
+                        ForEach(Array(visible.enumerated()), id: \.element) { index, item in
+                            let ahead = section == .artists
+                                ? visible.dropFirst(index + 1).map(\.value)
+                                : []
+                            SearchRow(item: item, section: section, results: results, ahead: ahead)
                         }
                     } header: {
                         SearchSectionHeader(title: section.title, seeAll: items.count > Self.shown ? section : nil)
@@ -148,12 +152,13 @@ private struct SearchRow: View {
     let section: SearchSection
     let results: any SearchResults
     var meta: String?
+    var ahead: [String] = []
 
     @Environment(AppModel.self) private var model
     @AppStorage(SettingKey.songTap) private var songTap = SongTap.playFromHere
 
     var body: some View {
-        let row = BrowseRow(item: item, icon: icon, meta: meta ?? section.meta(of: item))
+        let row = BrowseRow(item: item, icon: icon, meta: meta ?? section.meta(of: item), ahead: ahead)
         Group {
             if item.kind == .song {
                 Button {

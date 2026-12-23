@@ -66,6 +66,16 @@ final class ArtCache {
     static let shared = ArtCache()
     private let cache = NSCache<NSData, UIImage>()
 
+    func cachedImage(for data: Data?) -> UIImage? {
+        guard let data, !data.isEmpty else { return nil }
+        return cache.object(forKey: data as NSData)
+    }
+
+    func store(_ image: UIImage, for data: Data) {
+        guard !data.isEmpty else { return }
+        cache.setObject(image, forKey: data as NSData)
+    }
+
     func image(for data: Data?) -> UIImage? {
         guard let data, !data.isEmpty else { return nil }
         if let image = cache.object(forKey: data as NSData) {
