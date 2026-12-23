@@ -87,7 +87,7 @@ private struct LibraryLevelView: View {
                 smartPlaylists
             }
             if let opened, let level, !editMode.isEditing {
-                BrowseHeader(item: opened, count: level.items.count) { target, action in
+                BrowseHeader(item: opened, level: level) { target, action in
                     Task { await library.add([opened], to: target, action: action) }
                 } download: {
                     Task { await model.downloads.download(libraryItems: [opened]) }

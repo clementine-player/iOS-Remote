@@ -73,7 +73,8 @@ struct SearchTests {
     @Test func anArtistMatchedIsAnArtistWithItsAlbums() async throws {
         let found = try await sections("radiohead", okComputer)
         #expect(found.artists.map(\.value) == ["Radiohead"])
-        #expect(found.artists.first?.itemCount == 2)
+        #expect(found.artists.first?.itemCount == 3)
+        #expect(found.artists.first?.itemKind == .song)
         #expect(found.albums.map(\.value) == ["OK Computer", "Pablo Honey"])
         #expect(found.albums.first?.itemCount == 2)
         // Its songs are in it, not listed.

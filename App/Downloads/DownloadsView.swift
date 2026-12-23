@@ -204,11 +204,12 @@ private struct PhoneArtistRows: View {
         let albumsByArtist = Dictionary(grouping: DownloadedSong.albums(of: songs), by: \.artist)
         let looseByArtist = Dictionary(grouping: songs.filter(\.album.isEmpty), by: \.artist)
         ForEach(Array(artists.enumerated()), id: \.element) { index, artist in
-            // Counted as the library counts: albums, and songs on none.
-            let count = (albumsByArtist[artist]?.count ?? 0) + (looseByArtist[artist]?.count ?? 0)
+            // The songs the artist opens to: those on albums, and those on none.
+            let count = (albumsByArtist[artist] ?? []).reduce(0) { $0 + $1.songs.count }
+                + (looseByArtist[artist]?.count ?? 0)
             let ahead = Array(artists.dropFirst(index + 1).prefix(LibraryArtistImages.lookaheadCount))
             NavigationLink(value: BrowseRoute.artist(artist)) {
-                MediaRow(title: artist, meta: String(localized: "\(count) items")) {
+                MediaRow(title: artist, meta: String(localized: "\(count) songs")) {
                     ArtistAvatar(artist: artist, ahead: ahead)
                 }
             }
@@ -238,7 +239,7 @@ private struct PhoneBrowseView: View {
                 let loose = songs.filter { $0.artist == name && $0.album.isEmpty }
                 let inOrder = own.flatMap(\.songs) + loose
                 let sections = own + (loose.isEmpty ? [] : [PhoneAlbum(id: .init(title: "", artist: name), songs: loose)])
-                PhoneBrowseHeader(title: name, count: inOrder.count, songs: inOrder)
+                PhoneBrowseHeader(title: name, songs: inOrder)
                 ForEach(Array(sections.enumerated()), id: \.element.id) { index, album in
                     Section {
                         PhoneSongRows(
@@ -265,10 +266,9 @@ private struct PhoneBrowseView: View {
     }
 }
 
-/// The header of what's open, as the library's: its name, how many items, and Play and Shuffle.
+/// The header of what's open, as the library's: its name, how many songs, and Play and Shuffle.
 private struct PhoneBrowseHeader: View {
     let title: String
-    let count: Int
     let songs: [DownloadedSong]
     @Environment(AppModel.self) private var model
 
@@ -284,7 +284,7 @@ private struct PhoneBrowseHeader: View {
                         .foregroundStyle(Palette.onSurface)
                         .lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(count) items")
+                    Text("\(songs.count) songs")
                         .textStyle(.bodyMedium)
                         .foregroundStyle(Palette.onSurfaceVariant)
                 }

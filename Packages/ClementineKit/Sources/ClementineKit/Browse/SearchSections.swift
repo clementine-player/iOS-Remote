@@ -61,13 +61,13 @@ public struct SearchSections: Sendable, Equatable {
             var grouped = false
             if let quality = matcher.quality(group) {
                 let artistItem = Group(item, level: item.level - 2, kind: .artist)
-                artists[artistItem.item.selection, default: artistItem].add(quality: quality, below: item.album)
+                artists[artistItem.item.selection, default: artistItem].add(quality: quality)
                 grouped = true
             }
             if !album.isEmpty, matcher.matches(across: [album, group]) {
                 let albumItem = Group(item, level: item.level - 1, kind: .album)
                 albums[albumItem.item.selection, default: albumItem]
-                    .add(quality: matcher.quality(album) ?? .spread, below: item.url)
+                    .add(quality: matcher.quality(album) ?? .spread)
                 grouped = true
             }
             if let quality = matcher.quality(title) {
@@ -100,20 +100,19 @@ public struct SearchSections: Sendable, Equatable {
     private struct Group {
         var item: BrowseItem
         var quality = MatchQuality.spread
-        private var below = Set<String>()
 
         /// The group at [level] above [song].
         init(_ song: BrowseItem, level: Int, kind: ItemKind) {
             let artistLevel = song.level - 2
             item = BrowseItem(
                 level: level, selection: Array(song.selection[0...level]), kind: kind, url: song.url,
-                artist: song.selection[artistLevel], album: level > artistLevel ? song.album : "", itemCount: 0)
+                artist: song.selection[artistLevel], album: level > artistLevel ? song.album : "", itemCount: 0,
+                itemKind: .song)
         }
 
-        mutating func add(quality: MatchQuality, below value: String) {
+        mutating func add(quality: MatchQuality) {
             self.quality = max(self.quality, quality)
-            below.insert(value)
-            item.itemCount = below.count
+            item.itemCount = (item.itemCount ?? 0) + 1
         }
     }
 

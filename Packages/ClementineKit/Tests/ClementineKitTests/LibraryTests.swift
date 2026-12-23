@@ -61,7 +61,9 @@ struct LibraryTests {
         let artists = try await library.level(below: nil, grouping: .artistAlbum, sorting: .ascending)
         #expect(artists.kind == .artist)
         #expect(artists.items.map(\.value) == ["", "Claude Debussy", "Erik Satie"])
-        #expect(artists.items.map(\.itemCount) == [1, 1, 1])
+        // An artist opens to their songs, so those are counted.
+        #expect(artists.items.map(\.itemCount) == [1, 3, 1])
+        #expect(artists.items.map(\.itemKind) == [.song, .song, .song])
 
         // An artist opens to their songs, under their albums.
         let debussy = artists.items[1]
@@ -198,7 +200,8 @@ struct LibraryTests {
         let database = try Database(path: nil)
         try database.execute("""
             CREATE TABLE songs (artist TEXT, albumartist TEXT, album TEXT, title TEXT, filename TEXT,
-                disc INTEGER, track INTEGER, effective_compilation INTEGER)
+                disc INTEGER, track INTEGER, effective_compilation INTEGER, year INTEGER DEFAULT 1982,
+                genre TEXT DEFAULT 'Rock')
             """)
         let songs: [(String, String, String, String, Int64, Int64)] = [
             ("Blur", "", "Parklife", "Girls & Boys", 1, 0),
@@ -212,8 +215,10 @@ struct LibraryTests {
             ("02", "", "Powerage", "Down Payment Blues", 2, 1),
         ]
         for song in songs {
-            try database.run("INSERT INTO songs VALUES (?, ?, ?, ?, 'file:///song', 1, ?, ?)",
-                             [.text(song.0), .text(song.1), .text(song.2), .text(song.3), .integer(song.4), .integer(song.5)])
+            try database.run("""
+                INSERT INTO songs (artist, albumartist, album, title, filename, disc, track, effective_compilation)
+                VALUES (?, ?, ?, ?, 'file:///song', 1, ?, ?)
+                """, [.text(song.0), .text(song.1), .text(song.2), .text(song.3), .integer(song.4), .integer(song.5)])
         }
         return database
     }
@@ -246,6 +251,36 @@ struct LibraryTests {
         let queen = try browser.level(below: artists[2], in: database)
         #expect(queen.items.map(\.artist) == ["Queen", "David Bowie"])
         #expect(queen.sections.map(\.item.value) == ["Hot Space"])
+    }
+
+    @Test(arguments: LibraryGrouping.allCases)
+    func countsWhatEachItemOpensTo(_ grouping: LibraryGrouping) throws {
+        let database = try compilationsLibrary()
+        let browser = SongBrowser(query: groupedQuery(grouping))
+        var items = try browser.level(below: nil, in: database).items
+        while let item = items.popLast() {
+            let opened = try browser.level(below: item, in: database)
+            #expect(item.itemCount == opened.items.count, "\(item.selection)")
+            #expect(item.itemKind == opened.kind, "\(item.selection)")
+            items += opened.items.filter { $0.kind != .song }
+        }
+    }
+
+    @Test func countsWhatVariousArtistsOpensTo() throws {
+        let database = try compilationsLibrary()
+        for (grouping, kind) in [(LibraryGrouping.albumArtistAlbum, ItemKind.album), (.artistYear, .year)] {
+            let artists = try SongBrowser(query: groupedQuery(grouping)).level(below: nil, in: database).items
+            #expect(artists[0].isVariousArtists)
+            #expect(artists[0].itemKind == kind)
+            #expect(artists.dropFirst().allSatisfy { $0.itemKind == .song })
+        }
+    }
+
+    @Test func countsSongsWithTheSameTitle() throws {
+        let query = SongQuery(fields: ["artist", "album", "title"], sorting: .ascending, table: "songs")
+        let artists = try query.items(in: unsortedLibrary(), level: 0, selection: [])
+        // Four of them are called "Song".
+        #expect(artists.first { $0.value == "Various" }?.itemCount == 6)
     }
 
     @Test func groupsByArtistWithCompilationsUnderVariousArtists() throws {

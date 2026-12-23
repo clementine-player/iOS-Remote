@@ -19,8 +19,10 @@ public struct BrowseItem: Sendable, Hashable {
     public var url: String
     public var artist: String
     public var album: String
-    /// For a group, how many items are below it.
+    /// For a group, how many items it opens to.
     public var itemCount: Int?
+    /// For a group, what the items it opens to are.
+    public var itemKind: ItemKind?
     /// For a song, its number on its album, when known.
     public var track: Int?
 
@@ -108,6 +110,13 @@ struct SongQuery {
         }
     }
 
+    /// Whether [item] is an artist with a level between them and their songs, who opens to all
+    /// their songs instead. Not Various artists, which holds every compilation: its albums have
+    /// little to do with each other, and there can be very many.
+    func opensToSongs(_ item: BrowseItem) -> Bool {
+        kind(ofLevel: item.level) == .artist && !item.isVariousArtists && item.level + 1 < songLevel
+    }
+
     /// The items of [level] within [selection].
     func items(in database: Database, level: Int, selection: [String]) throws -> [BrowseItem] {
         // Switching library groupings while drilled into a child level can temporarily pass an
@@ -120,7 +129,7 @@ struct SongQuery {
         }
         sql += ", CAST(filename AS TEXT), artist, album"
         // Fold child counts into the main query to avoid an N+1 query per artist/album row.
-        sql += isSongLevel ? ", track" : ", COUNT(DISTINCT(\(self.sql(fields[level + 1]))))"
+        sql += isSongLevel ? ", track" : ", COUNT(DISTINCT(\(self.sql(fields[level + 1])))), COUNT(*)"
         sql += " FROM \(table)"
         sql += whereClause(selection)
         // Names in order for the phone's language, whatever their case or accents (Database), then
@@ -150,7 +159,10 @@ struct SongQuery {
                 album: row[fields.count + 3] ?? "")
             let number = row[fields.count + 4].flatMap { Int($0) } ?? 0
             if !isSongLevel {
-                item.itemCount = number
+                let itemKind = opensToSongs(item) ? .song : kind(ofLevel: level + 1)
+                item.itemKind = itemKind
+                // Songs are counted by row, as several can have the same title.
+                item.itemCount = itemKind == .song ? row[fields.count + 5].flatMap { Int($0) } ?? 0 : number
             } else if number > 0 {
                 // Clementine has 0 or -1 for songs without a number.
                 item.track = number
@@ -187,18 +199,11 @@ struct SongBrowser {
         guard level >= 0, level < query.fields.count else {
             return BrowseLevel(opened: opened, kind: .song, items: [])
         }
-        if let opened, opensToSongs(opened) {
+        if let opened, query.opensToSongs(opened) {
             return try songsLevel(of: opened, in: database)
         }
         let items = try query.items(in: database, level: level, selection: opened?.selection ?? [])
         return BrowseLevel(opened: opened, kind: query.kind(ofLevel: level), items: items)
-    }
-
-    /// Whether [item] is an artist with a level between them and their songs. Not Various artists,
-    /// which holds every compilation: its albums have little to do with each other, and there can
-    /// be very many.
-    private func opensToSongs(_ item: BrowseItem) -> Bool {
-        query.kind(ofLevel: item.level) == .artist && !item.isVariousArtists && item.level + 1 < query.songLevel
     }
 
     /// All the songs of [artist], in sections by the level below it.

@@ -501,7 +501,7 @@ struct BrowseRow: View {
         } else {
             MediaRow(
                 title: item.displayTitle,
-                meta: meta ?? item.itemCount.map { String(localized: "\($0) items") } ?? "",
+                meta: meta ?? item.countMeta,
                 playing: isPlaying
             ) {
                 if let icon {
@@ -636,10 +636,11 @@ struct BrowseAddActions: View {
     }
 }
 
-/// The header of an opened group: its name, how many items, and what to do with all of it.
+/// The header of an opened group: its name, what's in it, and what to do with all of it.
 struct BrowseHeader: View {
     let item: BrowseItem
-    let count: Int
+    /// What it opened to.
+    let level: BrowseLevel
     let add: (PlaylistTarget, AddAction) -> Void
     var download: (() -> Void)?
 
@@ -657,7 +658,7 @@ struct BrowseHeader: View {
                         .foregroundStyle(Palette.onSurface)
                         .lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
-                    Text("\(count) items")
+                    Text(level.kind.counted(level.items.count))
                         .textStyle(.bodyMedium)
                         .foregroundStyle(Palette.onSurfaceVariant)
                 }
@@ -704,6 +705,12 @@ extension BrowseItem {
         return value
     }
 
+    /// A group's second line: how many songs, albums… it opens to.
+    var countMeta: String {
+        guard let itemCount, let itemKind else { return "" }
+        return itemKind.counted(itemCount)
+    }
+
     /// A song's artist and album.
     var songMeta: String {
         let unknown = String(localized: "Unknown")
@@ -715,6 +722,21 @@ extension ItemKind {
     /// Whether items of this kind are named, and so listed by letter.
     var isAlphabetical: Bool {
         self == .artist || self == .album || self == .genre
+    }
+
+    /// [count] items of this kind, such as "3 albums".
+    func counted(_ count: Int) -> String {
+        switch self {
+        case .song: String(localized: "\(count) songs")
+        case .album: String(localized: "\(count) albums")
+        case .artist:
+            String(localized: "\(count) artists",
+                   comment: "In the library, how many artists a genre has. The placeholder is the number.")
+        case .year:
+            String(localized: "\(count) years",
+                   comment: "In the library grouped by artist and year, how many different years the albums under Various artists are from. The placeholder is the number.")
+        case .genre, .source: String(localized: "\(count) items")
+        }
     }
 
     var systemImage: String {
