@@ -67,7 +67,8 @@ final class Screenshots: XCTestCase {
     /// scripts/post_screenshots.sh looks for failure.png, so a failed run's missing screens don't
     /// replace main's.
     override func tearDown() async throws {
-        guard let app, let directory, testRun?.hasSucceeded == false else { return }
+        // Not hasSucceeded, which is false until the test run has finished, after this.
+        guard let app, let directory, let testRun, testRun.totalFailureCount > 0 else { return }
         try? save(XCUIScreen.main.screenshot(), as: "failure")
         try? app.debugDescription.write(
             to: directory.appendingPathComponent(prefix + "failure.txt"), atomically: true, encoding: .utf8)
