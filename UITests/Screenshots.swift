@@ -166,19 +166,9 @@ final class Screenshots: XCTestCase {
             .firstMatch
     }
 
-    /// The library's artists. The library isn't on the phone the first time: it's downloaded from
-    /// Clementine then.
+    /// The library's artists. Opening the tab downloads the library from Clementine.
     private func openLibrary() throws {
-        let artist = item("Frédéric Chopin")
-        let download = app.buttons["downloadLibrary"]
-        let deadline = Date.now.addingTimeInterval(Self.libraryTimeout)
-        while !artist.exists, Date.now < deadline {
-            if download.exists {
-                download.tap()
-            }
-            pause(1)
-        }
-        try waitFor(artist, timeout: Self.libraryTimeout)
+        try waitFor(item("Frédéric Chopin"), timeout: Self.libraryTimeout)
     }
 
     /// Scrolls the list shown down until [element] is on screen, and returns it: a list only has

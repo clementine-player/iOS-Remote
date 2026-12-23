@@ -10,7 +10,10 @@ final class LibraryModel {
         case unknown
         /// Not on the phone yet.
         case missing
-        /// Downloading: the fraction done, when known.
+        /// Not on the phone, because downloading it failed.
+        case failed(DownloadFailure)
+        /// Downloading: the fraction done, when known. The library already on the phone, if any,
+        /// can be browsed meanwhile.
         case downloading(Double?)
         /// Downloaded, and being indexed.
         case optimizing
@@ -20,6 +23,8 @@ final class LibraryModel {
     private static let log = Logger(subsystem: "org.clementine-player.remote", category: "Library")
 
     private(set) var status = Status.unknown
+    /// Whether there's a library on the phone to browse, even while a newer one downloads.
+    private(set) var isOnPhone = false
     /// Bumped when the library changes, so screens load it again.
     private(set) var revision = 0
 
@@ -29,6 +34,11 @@ final class LibraryModel {
     private let store: LibraryStore
     private unowned let model: AppModel
     private var downloadTask: Task<Void, Never>?
+    /// The Clementine [downloadTask] downloads from.
+    private var downloadHost: String?
+    /// When the app connected to the Clementine the library was last downloaded from without
+    /// being asked, to do that once each time the app connects.
+    private var updatedForConnection: Date?
 
     init(model: AppModel) {
         self.model = model
@@ -37,12 +47,35 @@ final class LibraryModel {
         search = LibrarySearch(store: store, model: model)
     }
 
-    /// Checks for the connected Clementine's library.
-    func prepare() async {
+    /// The Library tab opened: shows the connected Clementine's library, and downloads it if it
+    /// isn't on the phone, or hasn't been downloaded since the app connected.
+    func open() async {
+        let host = model.session.endpoint?.host ?? ""
+        if let downloadTask {
+            guard downloadHost != host else { return }
+            // Another Clementine's library is no use now.
+            downloadTask.cancel()
+            await downloadTask.value
+        }
+        let exists = await store.prepare(for: host, settings: model.settings)
+        // Opened again meanwhile, which started downloading.
         guard downloadTask == nil else { return }
-        let exists = await store.prepare(for: model.session.endpoint?.host ?? "", settings: model.settings)
-        status = exists ? .ready : .missing
-        revision += 1
+        if exists != isOnPhone || status == .unknown {
+            isOnPhone = exists
+            revision += 1
+        }
+        if exists {
+            status = .ready
+        } else if case .failed = status {
+            // Still says why until it's tried again.
+        } else {
+            status = .missing
+        }
+        if model.session.status == .connected,
+           !exists || updatedForConnection != model.session.connectedSince {
+            updatedForConnection = model.session.connectedSince
+            download()
+        }
         await refreshBackgroundArtists()
     }
 
@@ -51,10 +84,11 @@ final class LibraryModel {
         // session.
         guard downloadTask == nil, let endpoint = model.session.connectedEndpoint ?? model.session.endpoint else { return }
         if !model.network.allows(model.settings.downloadNetwork) {
-            model.toasts.show(DownloadFailure.networkNotAllowed.message)
+            failed(.networkNotAllowed)
             return
         }
         status = .downloading(nil)
+        downloadHost = model.session.endpoint?.host
         let authCode = model.session.authCode
         downloadTask = Task {
             // Progress arrives in order, and all of it before the result.
@@ -73,25 +107,38 @@ final class LibraryModel {
             continuation.finish()
             await shown.value
             if let failure {
-                model.toasts.show("Couldn't download the library: \(String(localized: failure.message))")
-                status = await store.exists ? .ready : .missing
+                isOnPhone = await store.exists
+                failed(failure)
             } else {
+                isOnPhone = true
                 status = .ready
+                revision += 1
             }
-            revision += 1
             downloadTask = nil
             await refreshBackgroundArtists()
         }
     }
 
     private func refreshBackgroundArtists() async {
-        guard status == .ready else {
+        guard isOnPhone else {
             model.artistImages.setBackgroundArtists([])
             return
         }
         let grouping = model.settings.libraryGrouping
         let artists = (try? await store.allArtists(grouping: grouping)) ?? []
         model.artistImages.setBackgroundArtists(artists)
+    }
+
+    /// Downloading failed: says so in place of the library, or over the one on the phone.
+    private func failed(_ failure: DownloadFailure) {
+        if failure == .cancelled {
+            status = isOnPhone ? .ready : .missing
+        } else if isOnPhone {
+            status = .ready
+            model.toasts.show("Couldn't download the library: \(String(localized: failure.message))")
+        } else {
+            status = .failed(failure)
+        }
     }
 
     private func show(_ progress: LibraryStore.Progress) {
@@ -105,7 +152,7 @@ final class LibraryModel {
     }
 
     func level(below opened: BrowseItem?) async -> BrowseLevel? {
-        guard status == .ready else { return nil }
+        guard isOnPhone else { return nil }
         let settings = model.settings
         do {
             return try await store.level(below: opened, grouping: settings.libraryGrouping, sorting: settings.librarySorting)

@@ -18,9 +18,15 @@ struct LibraryView: View {
                     SearchListView(page: page, results: model.library.search)
                 }
         }
-        .task(id: model.session.endpoint) {
-            await model.library.prepare()
+        // Runs each time the tab opens, and when the connection changes while it's open.
+        .task(id: Connection(endpoint: model.session.endpoint, isConnected: model.session.status == .connected)) {
+            await model.library.open()
         }
+    }
+
+    private struct Connection: Equatable {
+        let endpoint: Endpoint?
+        let isConnected: Bool
     }
 }
 
@@ -64,8 +70,13 @@ private struct LibraryLevelView: View {
         .toolbar { toolbar }
         .hidesTabBar(whileSelecting: editMode.isEditing)
         .task(id: LoadKey(revision: library.revision, grouping: grouping, sorting: sorting)) {
-            level = await library.level(below: opened)
-            selection = []
+            let loaded = await library.level(below: opened)
+            // Selected by position, so only while the items are the same: a library downloaded
+            // again, unasked, mustn't undo a selection.
+            if loaded?.items != level?.items {
+                selection = []
+            }
+            level = loaded
         }
         .task(id: SearchKey(revision: library.revision, query: query)) {
             guard opened == nil else { return }
@@ -80,9 +91,9 @@ private struct LibraryLevelView: View {
 
     private var list: some View {
         List(selection: editMode.isEditing ? $selection : nil) {
-            // Only once the library is on the phone: before that, the list is the library's
-            // empty state or download progress.
-            if opened == nil, !editMode.isEditing, library.status == .ready,
+            // Only once the library is on the phone: before that, the list is empty, under the
+            // download's progress.
+            if opened == nil, !editMode.isEditing, library.isOnPhone,
                !model.session.smartPlaylists.isEmpty {
                 smartPlaylists
             }
@@ -200,17 +211,23 @@ private struct LibraryLevelView: View {
 
     @ViewBuilder
     private var placeholder: some View {
-        if opened == nil, library.status == .missing {
+        if opened == nil, case .failed(let failure) = library.status {
             ContentUnavailableView {
-                Label("No library yet", systemImage: "opticaldisc")
+                Label {
+                    Text(
+                        "Couldn't download the library",
+                        comment: "Shown in place of the library when downloading it from Clementine failed. Why follows, then how to try again.")
+                } icon: {
+                    Image(systemName: "opticaldisc")
+                }
             } description: {
-                Text("Your library isn't on this phone yet. Download it from Clementine to browse it here.")
-            } actions: {
-                Button("Download library") { library.download() }
-                    .buttonStyle(.borderedProminent)
-                    .filledButtonTint()
-                    .accessibilityIdentifier("downloadLibrary")
+                Text(failure.message)
+                Text(
+                    "Pull down to try again.",
+                    comment: "Shown when downloading the library failed: pulling the screen down downloads it again.")
             }
+            // Pulls reach the list underneath.
+            .allowsHitTesting(false)
         } else if isSearching, library.search.searchedFor != nil, library.search.sections.isEmpty {
             ContentUnavailableView.search(text: query)
         }
