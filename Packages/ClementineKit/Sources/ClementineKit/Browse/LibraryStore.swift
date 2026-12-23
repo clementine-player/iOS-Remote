@@ -205,6 +205,7 @@ public actor LibraryStore {
         }
         Self.excludeFromBackup(fileURL)
         let database = try Database(path: fileURL.path, readOnly: true)
+        try database.distrust()
         self.database = database
         return database
     }
@@ -240,6 +241,7 @@ public actor LibraryStore {
 
         var file: FileHandle?
         defer { try? file?.close() }
+        var size: Int64 = 0
         var received: Int64 = 0
         while true {
             let message: RemoteMessage
@@ -254,21 +256,24 @@ public actor LibraryStore {
             guard message.type == .libraryChunk else { continue }
             let chunk = message.responseLibraryChunk
             if file == nil {
+                size = Int64(chunk.size)
                 // Twice the size: indexing needs as much again.
-                if let free = Self.freeSpace(at: partial), free < Int64(chunk.size) * 2 {
+                if let free = Self.freeSpace(at: partial), free < size * 2 {
                     throw .insufficientSpace
                 }
                 guard FileManager.default.createFile(atPath: partial.path, contents: nil),
                       let handle = try? FileHandle(forWritingTo: partial) else { throw .cantSave }
                 file = handle
             }
+            // No more than it first said, which there was space for.
+            guard received + Int64(chunk.data.count) <= size else { throw .corrupt }
             do {
                 try file?.write(contentsOf: chunk.data)
             } catch {
                 throw .cantSave
             }
             received += Int64(chunk.data.count)
-            progress(.downloading(bytes: received, total: Int64(chunk.size)))
+            progress(.downloading(bytes: received, total: size))
             if chunk.chunkNumber == chunk.chunkCount {
                 break
             }
@@ -316,11 +321,19 @@ public actor LibraryStore {
     /// Drops unavailable songs, and adds the full-text index and the indices browsing uses.
     static func optimize(_ url: URL) throws {
         let database = try Database(path: url.path)
+        try database.distrust()
         guard try database.query("PRAGMA integrity_check(1)").first?.first == "ok" else {
             throw DatabaseError(message: "The library is damaged")
         }
+        // Clementine's has none: one would run as songs are removed below.
+        guard try database.query("SELECT 1 FROM sqlite_master WHERE type = 'trigger' LIMIT 1").isEmpty else {
+            throw DatabaseError(message: "The library has a trigger")
+        }
         try database.execute("DELETE FROM songs WHERE unavailable <> 0")
-        let columns = try database.query("PRAGMA table_info(songs)").compactMap { $0[1] }
+        // Clementine sends the names, so quoted, or one could end the statement and run another.
+        let columns = try database.query("PRAGMA table_info(songs)").compactMap { $0[1] }.map {
+            "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\""
+        }
         try database.execute("""
             DROP TABLE IF EXISTS songs_fts;
             CREATE VIRTUAL TABLE songs_fts USING fts3(\(columns.joined(separator: ", ")));

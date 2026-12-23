@@ -40,6 +40,13 @@ final class Database {
         sqlite3_close(handle)
     }
 
+    /// Limits what a database from someone else can do: its SQL can't open other files, and its
+    /// triggers and views can't run functions with side effects.
+    func distrust() throws {
+        sqlite3_limit(handle, SQLITE_LIMIT_ATTACHED, 0)
+        try execute("PRAGMA trusted_schema = OFF")
+    }
+
     /// Runs statements that return nothing.
     func execute(_ sql: String) throws {
         var error: UnsafeMutablePointer<CChar>?

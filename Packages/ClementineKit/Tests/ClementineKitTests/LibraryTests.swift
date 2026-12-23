@@ -43,6 +43,62 @@ struct SampleLibrary {
 
 struct LibraryTests {
 
+    /// Clementine sends the columns' names, which mustn't run SQL of their own.
+    @Test func takesColumnNamesAsTheyAre() throws {
+        let sample = try SampleLibrary()
+        let other = sample.directory.appending(path: "other.db")
+        let name = "x); ATTACH DATABASE '\(other.path)' AS other; CREATE TABLE other.planted (\"a\"); --"
+        try Database(path: sample.file.path)
+            .execute("ALTER TABLE songs ADD COLUMN \"\(name.replacingOccurrences(of: "\"", with: "\"\""))\" TEXT")
+
+        try LibraryStore.optimize(sample.file)
+
+        #expect(!FileManager.default.fileExists(atPath: other.path))
+        let database = try Database(path: sample.file.path)
+        let columns = try database.query("PRAGMA table_info(songs_fts)").compactMap { $0[1] }
+        #expect(columns.contains(name))
+        #expect(try database.query("SELECT title FROM songs_fts WHERE songs_fts MATCH 'title:menuet'") == [["Menuet"]])
+    }
+
+    @Test func refusesTriggers() throws {
+        let sample = try SampleLibrary()
+        try Database(path: sample.file.path)
+            .execute("CREATE TRIGGER planted DELETE ON songs BEGIN UPDATE songs SET title = ''; END")
+        #expect(throws: DatabaseError.self) { try LibraryStore.optimize(sample.file) }
+    }
+
+    @Test func aDistrustedDatabaseCannotOpenOthers() throws {
+        let sample = try SampleLibrary()
+        let database = try Database(path: sample.file.path)
+        try database.distrust()
+        #expect(try database.query("PRAGMA trusted_schema") == [["0"]])
+        #expect(throws: DatabaseError.self) {
+            try database.execute("ATTACH DATABASE '\(sample.directory.appending(path: "other.db").path)' AS other")
+        }
+    }
+
+    /// The space on the phone is checked against the size Clementine says.
+    @Test func refusesALibraryBiggerThanItSaid() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        clementine.respond { message, client in
+            guard message.type == .getLibrary else { return }
+            for number in 1...3 {
+                try? await client.send(RemoteMessage(.libraryChunk) {
+                    $0.responseLibraryChunk.chunkNumber = Int32(number)
+                    $0.responseLibraryChunk.chunkCount = 1000
+                    // Changing its mind doesn't help.
+                    $0.responseLibraryChunk.size = number == 1 ? 1500 : 1_000_000
+                    $0.responseLibraryChunk.data = Data(repeating: 0, count: 1000)
+                })
+            }
+        }
+        let library = LibraryStore(directory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
+        await #expect(throws: DownloadFailure.corrupt) {
+            try await library.download(from: clementine.endpoint, authCode: 0) { _ in }
+        }
+    }
+
     @Test func findsTheAlbumsToKeep() async throws {
         let library = try await SampleLibrary().store()
         let artists = try await library.level(below: nil, grouping: .artistAlbum, sorting: .ascending)
