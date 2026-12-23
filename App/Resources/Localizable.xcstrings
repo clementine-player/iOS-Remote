@@ -3050,6 +3050,9 @@
         }
       }
     },
+    "Add to the current playlist" : {
+      "comment" : "A choice under When I tap a song: adds just that song to the current playlist. The same in the Android app."
+    },
     "Added to the playlist" : {
       "localizations" : {
         "cs" : {
@@ -3223,6 +3226,12 @@
           }
         }
       }
+    },
+    "Adds just that song, and plays it if nothing is playing." : {
+      "comment" : "Under Add to the current playlist, in Settings. The same in the Android app."
+    },
+    "Adds the song and the ones after it to the current playlist, and plays it." : {
+      "comment" : "Under Play from here in the current playlist, in Settings. The same in the Android app."
     },
     "Adds to the playlist selected in the queue. Touch and hold to pick another." : {
       "localizations" : {
@@ -18167,6 +18176,9 @@
         }
       }
     },
+    "Phone" : {
+      "comment" : "The name of the playlist the app creates in Clementine, which songs tapped on the phone play from."
+    },
     "Phone volume" : {
       "localizations" : {
         "el" : {
@@ -18601,6 +18613,12 @@
           }
         }
       }
+    },
+    "Play from here" : {
+      "comment" : "A choice under When I tap a song: plays the song and the ones after it. The same in the Android app."
+    },
+    "Play from here in the current playlist" : {
+      "comment" : "A choice under When I tap a song: adds the song and the ones after it to the current playlist, and plays it. The same in the Android app."
     },
     "Play next" : {
       "localizations" : {
@@ -19655,6 +19673,12 @@
         }
       }
     },
+    "Plays it" : {
+
+    },
+    "Plays it and the songs after it" : {
+
+    },
     "Plays it, or adds it to the playlist if Clementine is playing" : {
       "localizations" : {
         "el" : {
@@ -19688,6 +19712,9 @@
           }
         }
       }
+    },
+    "Plays the song and the ones after it, in a playlist just for this phone. Each tap replaces what's in that playlist." : {
+      "comment" : "Under Play from here, in Settings. The same in the Android app."
     },
     "Please update Clementine. You need Clementine %@ or later." : {
       "localizations" : {
@@ -28251,6 +28278,9 @@
         }
       }
     },
+    "When I tap a song" : {
+      "comment" : "A setting: what tapping a song in the library or search results does. Its choices follow. The same in the Android app."
+    },
     "While connected to Clementine." : {
       "localizations" : {
         "el" : {
@@ -28640,32 +28670,6 @@
           }
         }
       }
-    },
-    "Add to the current playlist" : {
-      "comment" : "A choice under When I tap a song: adds just that song to the current playlist. The same in the Android app."
-    },
-    "Adds just that song, and plays it if nothing is playing." : {
-      "comment" : "Under Add to the current playlist, in Settings. The same in the Android app."
-    },
-    "Adds the song and the ones after it to the current playlist, and plays it." : {
-      "comment" : "Under Play from here in the current playlist, in Settings. The same in the Android app."
-    },
-    "Phone" : {
-      "comment" : "The name of the playlist the app creates in Clementine, which songs tapped on the phone play from."
-    },
-    "Play from here" : {
-      "comment" : "A choice under When I tap a song: plays the song and the ones after it. The same in the Android app."
-    },
-    "Play from here in the current playlist" : {
-      "comment" : "A choice under When I tap a song: adds the song and the ones after it to the current playlist, and plays it. The same in the Android app."
-    },
-    "Plays it" : {},
-    "Plays it and the songs after it" : {},
-    "Plays the song and the ones after it, in a playlist just for this phone. Each tap replaces what's in that playlist." : {
-      "comment" : "Under Play from here, in Settings. The same in the Android app."
-    },
-    "When I tap a song" : {
-      "comment" : "A setting: what tapping a song in the library or search results does. Its choices follow. The same in the Android app."
     }
   },
   "version" : "1.0"
