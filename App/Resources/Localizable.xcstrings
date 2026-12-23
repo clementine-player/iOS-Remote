@@ -583,6 +583,29 @@
         }
       }
     },
+    "%lld artists" : {
+      "comment" : "In the library, how many artists a genre has. The placeholder is the number.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artist"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artists"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld h %lld min" : {
       "localizations" : {
         "cs" : {
@@ -2608,6 +2631,29 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld песен, %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld years" : {
+      "comment" : "In the library grouped by artist and year, how many different years the albums under Various artists are from. The placeholder is the number.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld year"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld years"
                 }
               }
             }

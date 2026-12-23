@@ -60,8 +60,7 @@ enum SearchSection: CaseIterable, Hashable {
     /// provider.
     func meta(of item: BrowseItem) -> String? {
         switch self {
-        case .songs, .others: nil
-        case .artists: item.itemCount.map { String(localized: "\($0) albums") }
+        case .songs, .artists, .others: nil
         case .albums: item.artist.isEmpty ? String(localized: "Unknown") : item.artist
         case .stations: item.selection.first
         }
@@ -212,7 +211,7 @@ struct SearchListView: View {
         List(selection: editMode.isEditing ? $selection : nil) {
             if case .opened(let item) = page, let level, !editMode.isEditing {
                 BrowseHeader(
-                    item: item, count: level.items.count,
+                    item: item, level: level,
                     add: { target, action in Task { await results.add([item], to: target, action: action) } },
                     download: results.download.map { download in { Task { await download([item]) } } })
             }
