@@ -156,7 +156,6 @@ struct LibraryArtistImagesTests {
     @Test func skipsEmptyWhitespaceAndVariousArtists() async throws {
         let images = makeImages()
         images.handle(Self.info())
-        images.setBackgroundArtists(["", "   ", BrowseItem.variousArtists, "Valid"])
 
         #expect(await all(images.images(of: "")) == [])
         #expect(await all(images.images(of: "   \t\n")) == [])
@@ -165,6 +164,10 @@ struct LibraryArtistImagesTests {
         let stream = images.images(of: "Chopin", ahead: ["", "  ", BrowseItem.variousArtists, "Debussy"])
         try await waitForRequests(1)
         #expect(sent.requests[0].items.map(\.artist) == ["Chopin", "Debussy"])
+
+        // Set while the visible request is unanswered, so background fill waits for it to finish
+        // rather than racing it.
+        images.setBackgroundArtists(["", "   ", BrowseItem.variousArtists, "Valid"])
 
         images.handle(Self.artistImage("Chopin", data: "C"))
         images.handle(Self.artistImage("Debussy", data: "D"))
