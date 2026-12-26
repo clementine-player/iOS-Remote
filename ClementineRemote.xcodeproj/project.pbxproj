@@ -43,6 +43,7 @@
 		761C4231EA060F078910BF81 /* DownloadsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C473DE02F14A3512CD1127FB /* DownloadsModel.swift */; };
 		78DBBEEFE14F2B7B938DF4AC /* SelectMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B171B6C46E82ED22B313510 /* SelectMode.swift */; };
 		7C46FDA32AED5185B312868F /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 8231CF7038EDE553E2AC1660 /* Localizable.xcstrings */; };
+		7F8A4BCE26EF5F4D21E76EF3 /* Pushes.swift in Sources */ = {isa = PBXBuildFile; fileRef = C670ABA226CC72880041858B /* Pushes.swift */; };
 		8337C9D440F6AFBDF803EC32 /* NetworkMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9B3C025F4213A8DA1AFDBF /* NetworkMonitor.swift */; };
 		8BC16A794293F5B9E10598BF /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE0CF9A7519C0E1D02B75CB8 /* Components.swift */; };
 		8BE2981C189125C3A83B7093 /* NowPlaying.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFC7AB47D2CE0823058DA1A6 /* NowPlaying.swift */; };
@@ -179,6 +180,7 @@
 		C473DE02F14A3512CD1127FB /* DownloadsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DownloadsModel.swift; sourceTree = "<group>"; };
 		C4D0E12EF32CE14014407139 /* VolumeButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeButtons.swift; sourceTree = "<group>"; };
 		C636902427E849DF54E5B07F /* AVPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AVPlayback.swift; sourceTree = "<group>"; };
+		C670ABA226CC72880041858B /* Pushes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pushes.swift; sourceTree = "<group>"; };
 		CD9202E1E8FCA97103ED358B /* ClementineRemoteApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClementineRemoteApp.swift; sourceTree = "<group>"; };
 		CDE1EF3679BD4471AAFEF2A2 /* CrashReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashReporting.swift; sourceTree = "<group>"; };
 		CFC7AB47D2CE0823058DA1A6 /* NowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlaying.swift; sourceTree = "<group>"; };
@@ -391,6 +393,7 @@
 				CDE1EF3679BD4471AAFEF2A2 /* CrashReporting.swift */,
 				FA022D6110999DDCC5895808 /* FoldReader.swift */,
 				AE9B3C025F4213A8DA1AFDBF /* NetworkMonitor.swift */,
+				C670ABA226CC72880041858B /* Pushes.swift */,
 				2B171B6C46E82ED22B313510 /* SelectMode.swift */,
 				468183AFD2E06A2AAA047535 /* Toast.swift */,
 				C4D0E12EF32CE14014407139 /* VolumeButtons.swift */,
@@ -798,6 +801,7 @@
 				CF2F85BD57A0038CBB4C35E8 /* PairingScanner.swift in Sources */,
 				4BFB403F92B90FA8717655D2 /* PlayerView.swift in Sources */,
 				E52201111A30A07B353D1DA9 /* PlaylistPicker.swift in Sources */,
+				7F8A4BCE26EF5F4D21E76EF3 /* Pushes.swift in Sources */,
 				6F00AA6F669DE2D2094B9ED6 /* QueueView.swift in Sources */,
 				B8EC98BE34CAFE2B40D01CE0 /* SearchModel.swift in Sources */,
 				966C61688B26C962744DD318 /* SearchResultsViews.swift in Sources */,

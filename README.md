@@ -36,7 +36,10 @@ and its tests also run with `swift test`.
 
 To build to your own iPhone without being on the project's team, copy
 `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and set your team, bundle identifier
-and app group there. It overrides `Config/Signing.xcconfig` and isn't committed. Then:
+and app group there. It overrides `Config/Signing.xcconfig` and isn't committed. A free team can't
+use pushes, so with one, also take `aps-environment` out of `App/ClementineRemote.entitlements`
+before you build (`project.yml` puts it back). Clementine's pushes only reach builds with the
+project's bundle identifier. Then:
 
 ```sh
 DESTINATION="id=<your device's UDID>" scripts/build.sh -allowProvisioningUpdates build

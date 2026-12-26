@@ -54,6 +54,9 @@ targets:
       properties:
         com.apple.security.application-groups:
           - $(APP_GROUP)
+        # Pushes from Clementine. This is for builds run from Xcode: scripts/archive.sh signs
+        # TestFlight builds for production.
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
@@ -104,10 +107,12 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         # Remote streaming: Clementine's music keeps playing in the background, fetched over plain
         # HTTP from Clementine's media server on the local network. Processing: what's kept on the
-        # phone is updated from Clementine in a background task (BackgroundSync).
+        # phone is updated from Clementine in a background task (BackgroundSync). Remote
+        # notification: Clementine wakes the app for changes to what's kept.
         UIBackgroundModes:
           - audio
           - processing
+          - remote-notification
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).sync
         NSAppTransportSecurity:

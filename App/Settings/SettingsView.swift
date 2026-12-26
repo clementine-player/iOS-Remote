@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The app's settings, from the connect screen or the connection sheet.
 struct SettingsView: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(SettingKey.appearance) private var appearance = Appearance.system.rawValue
     @AppStorage(SettingKey.volumeButtons) private var volumeButtons = true
     @AppStorage(SettingKey.volumeStep) private var volumeStep = 10
@@ -99,9 +100,10 @@ struct SettingsView: View {
                             "Update kept music in the background",
                             comment: "A switch, under Download over: lets the phone update what's kept on it from Clementine by itself.")
                         Text(
-                            "While the phone is charging, on a network Download over allows, music set to Every time I connect is updated from the last Clementine you connected to, if it's on.",
+                            "While the phone is charging, on a network Download over allows, music set to Every time I connect is updated from the last Clementine you connected to, if it's on. Changes made to it in Clementine come sooner, charging or not.",
                             comment: "Under the switch above. \"Every time I connect\" is the choice in the Keep on this phone sheet.")
                     }
+                    .onChange(of: backgroundSync) { model.pushes.settingsChanged() }
                 }
                 Toggle(isOn: $replaceExisting) {
                     Text("Replace existing files")

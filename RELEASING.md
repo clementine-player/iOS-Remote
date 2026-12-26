@@ -86,7 +86,8 @@ There are no certificates or provisioning profiles in the repository or its secr
 `scripts/archive.sh` builds the archive unsigned, and Xcode's cloud signing signs it as it's
 exported, with a distribution certificate Apple keeps and the profiles Xcode makes as it needs
 them. Before that, it signs the app and the widget ad hoc with their entitlements (the app group
-they share), which the export keeps, and the Apple Watch app, which has none, ad hoc too.
+they share, and in TestFlight builds, pushes), which the export keeps, and the Apple Watch app,
+which has none, ad hoc too.
 
 The workflows sign in to App Store Connect with an API key, in three repository secrets:
 
@@ -180,9 +181,13 @@ Addresses*: Sentry would otherwise keep the address each report was sent from.
    gh secret set ASC_PRIVATE_KEY < AuthKey_<key ID>.p8
    ```
 
-3. **TestFlight:** under *TestFlight → Internal Testing*, create a group with *Enable automatic
+3. **Turn on pushes** for the app: in [Certificates, Identifiers &
+   Profiles](https://developer.apple.com/account/resources/identifiers/list), tick *Push
+   Notifications* for `org.clementine-player.remote`. The keys Clementine's pushes are signed with
+   belong to the website's repository, not this one.
+4. **TestFlight:** under *TestFlight → Internal Testing*, create a group with *Enable automatic
    distribution* on, and add the testers. They need to be users of the App Store Connect team.
-4. **Before the first release,** fill in what App Store Connect asks for once rather than with
+5. **Before the first release,** fill in what App Store Connect asks for once rather than with
    each version:
    - *App Privacy:* link to [PRIVACY.md](PRIVACY.md) (the listing does too), and answer that
      the app collects *Crash Data* and *Other Diagnostic Data* (under *Diagnostics*), for *App
@@ -199,7 +204,7 @@ Addresses*: Sentry would otherwise keep the address each report was sent from.
      demo Clementine, are in `fastlane/metadata/review_information/notes.txt`.
    - The demo Clementine's auth code, which its setup prints, as the secret
      `DEMO_AUTH_CODE`: `gh secret set DEMO_AUTH_CODE --body <auth code>`.
-5. If `v*` tags get a repository ruleset, let GitHub Actions bypass it: the release workflow
+6. If `v*` tags get a repository ruleset, let GitHub Actions bypass it: the release workflow
    pushes the tags.
-6. Run the *testflight* workflow (*Actions → testflight → Run workflow*, on `main`) to check
+7. Run the *testflight* workflow (*Actions → testflight → Run workflow*, on `main`) to check
    it.

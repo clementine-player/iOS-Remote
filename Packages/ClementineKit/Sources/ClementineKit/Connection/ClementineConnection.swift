@@ -248,10 +248,11 @@ public actor ClementineConnection {
 
     private func open(sendPlaylistSongs: Bool) async throws -> MessageChannel {
         try Task.checkCancellation()
-        let channel = MessageChannel(endpoint: endpoint, psk: PairedConnections.psk(for: endpoint))
+        let psk = PairedConnections.psk(for: endpoint)
+        let channel = MessageChannel(endpoint: endpoint, psk: psk)
         do {
             try await channel.open(timeout: configuration.connectTimeout)
-            PairedConnections.opened(channel, to: endpoint)
+            PairedConnections.opened(channel, with: psk, to: endpoint)
             try await channel.send(Messages.connect(
                 authCode: authCode, sendPlaylistSongs: sendPlaylistSongs, downloader: false, renderer: renderer))
             return channel

@@ -11,7 +11,7 @@
 # Apple keeps. Signing the archive itself would need a development certificate: a new one on
 # every run. Exporting keeps the entitlements the bundles were signed with, though, and unsigned
 # they have none, so first the app and the widget are signed ad hoc with their own (the app
-# group they share), and the Apple Watch app, which has none, ad hoc too.
+# group they share, and for the app, pushes), and the Apple Watch app, which has none, ad hoc too.
 #
 # With TESTING_FEATURES=YES (as for TestFlight), the build has the features still being built
 # (see TestingFeatures in ClementineKit). App Store releases are built without.
@@ -62,6 +62,15 @@ app="$archive/Products/Applications/Clementine Remote.app"
 sign() {
   local bundle=$1 entitlements=$2
   sed "s/\$(APP_GROUP)/$app_group/g" "$entitlements" > "$out/entitlements.plist"
+  if grep -q aps-environment "$out/entitlements.plist"; then
+    # Pushes from Clementine come with testing features, over Apple's production service, as for
+    # every build that isn't run from Xcode.
+    if [ "${TESTING_FEATURES:-NO}" = YES ]; then
+      /usr/libexec/PlistBuddy -c 'Set :aps-environment production' "$out/entitlements.plist"
+    else
+      /usr/libexec/PlistBuddy -c 'Delete :aps-environment' "$out/entitlements.plist"
+    fi
+  fi
   codesign --force --sign - --entitlements "$out/entitlements.plist" "$bundle"
 }
 sign "$app/PlugIns/ClementineWidget.appex" Widget/ClementineWidget.entitlements
@@ -69,12 +78,12 @@ sign "$app/PlugIns/ClementineWidget.appex" Widget/ClementineWidget.entitlements
 codesign --force --sign - "$app/Watch/ClementineRemoteWatch.app"
 if [ "${TESTING_FEATURES:-NO}" != YES ]; then
   # BackgroundSync is disabled unless TESTING_FEATURES=YES, so App Store builds must not declare
-  # unused `processing` background mode.
+  # the background modes only it uses.
   /usr/libexec/PlistBuddy -c 'Delete :BGTaskSchedulerPermittedIdentifiers' "$app/Info.plist" 2>/dev/null || true
   if /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes' "$app/Info.plist" >/dev/null 2>&1; then
     idx=0
     while mode=$(/usr/libexec/PlistBuddy -c "Print :UIBackgroundModes:$idx" "$app/Info.plist" 2>/dev/null); do
-      if [ "$mode" = "processing" ]; then
+      if [ "$mode" = "processing" ] || [ "$mode" = "remote-notification" ]; then
         /usr/libexec/PlistBuddy -c "Delete :UIBackgroundModes:$idx" "$app/Info.plist"
       else
         idx=$((idx + 1))
@@ -135,6 +144,11 @@ for bundle in "$check/Payload/"*.app/PlugIns/*.appex "$check/Payload/"*.app/Watc
     fi
   done
 done
+if [ "${TESTING_FEATURES:-NO}" = YES ] &&
+    ! codesign -d --entitlements - --xml "$check/Payload/"*.app 2> /dev/null | grep -q '<key>aps-environment</key><string>production</string>'; then
+  echo "The app isn't signed for pushes: turn on Push Notifications for its App ID" >&2
+  exit 1
+fi
 codesign --verify --deep --strict --verbose=2 "$check/Payload/"*.app
 rm -rf "$check"
 echo "Built $out/ClementineRemote.ipa: $version ($build)"

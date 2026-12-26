@@ -17,25 +17,30 @@ public struct Syncing: Sendable, Equatable {
     /// Whether Clementine can change the phone's rules (SERVER_FEATURE_SYNC_EDITS): it sends
     /// changes made in its Devices tab while the phone is connected.
     public var takesEdits = false
+    /// Whether Clementine can wake the phone with a push (SERVER_FEATURE_PUSH), such as for those
+    /// changes.
+    public var sendsPushes = false
 
     public var available: Bool { supported && downloadsAllowed }
 
     public init(
         supported: Bool = false, serverID: String = "", downloadsAllowed: Bool = false, reportsState: Bool = false,
-        takesEdits: Bool = false
+        takesEdits: Bool = false, sendsPushes: Bool = false
     ) {
         self.supported = supported
         self.serverID = serverID
         self.downloadsAllowed = downloadsAllowed
         self.reportsState = reportsState
         self.takesEdits = takesEdits
+        self.sendsPushes = sendsPushes
     }
 
     init(_ info: Pb_Remote_ResponseClementineInfo) {
         self.init(
             supported: TestingFeatures.enabled && info.features.contains(.sync) && !info.serverID.isEmpty,
             serverID: info.serverID, downloadsAllowed: info.allowDownloads,
-            reportsState: info.features.contains(.syncState), takesEdits: info.features.contains(.syncEdits))
+            reportsState: info.features.contains(.syncState), takesEdits: info.features.contains(.syncEdits),
+            sendsPushes: info.features.contains(.push))
     }
 }
 
@@ -300,39 +305,47 @@ public final class Syncer {
                 self.stop()
                 await activeTaskValue()
             }
-            let applied: AppliedEdits
-            do {
-                applied = try await store.applySyncEdits(serverID: syncing.serverID, edits: edits, now: Date())
-            } catch {
-                // Unanswered, so Clementine sends them again next time.
-                Self.logger.error("Failed to apply changes from Clementine: \(error.localizedDescription, privacy: .public)")
-                if wasRunning { self.startSync() }
-                return
-            }
-            for rule in applied.removed {
-                self.status.results[rule.id] = nil
-            }
-            if !applied.removed.isEmpty {
-                do {
-                    _ = try await SyncEngine.removeUnwanted(store: store, serverID: syncing.serverID, folder: self.folder)
-                } catch {
-                    Self.logger.error("Failed to remove unwanted songs: \(error.localizedDescription, privacy: .public)")
-                }
-            }
-            await self.readKept()
-            guard self.session.syncing.serverID == syncing.serverID,
-                  self.session.status == .connected || self.session.status == .downloadingData
-            else { return }
-            self.session.send(RemoteMessage(.reportSyncEditsResult) {
-                $0.requestReportSyncEditsResult.results = applied.results
-            })
-            if wasRunning || applied.needsSync {
+            let needsSync = await self.apply(edits, from: self.session, serverID: syncing.serverID, in: store)
+            if wasRunning || needsSync {
                 // It reports once it's done.
                 self.startSync()
             } else {
                 await self.reportState(to: self.session)
             }
         }
+    }
+
+    /// Applies `edits` from the Clementine `serverID`, connected to `session`, while no sync is
+    /// running, and answers them. Whether there's now something to sync.
+    private func apply(
+        _ edits: [Pb_Remote_SyncEdit], from session: RemoteSession, serverID: String, in store: SyncStore
+    ) async -> Bool {
+        let applied: AppliedEdits
+        do {
+            applied = try await store.applySyncEdits(serverID: serverID, edits: edits, now: Date())
+        } catch {
+            // Unanswered, so Clementine sends them again next time.
+            Self.logger.error("Failed to apply changes from Clementine: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+        for rule in applied.removed {
+            status.results[rule.id] = nil
+        }
+        if !applied.removed.isEmpty {
+            do {
+                _ = try await SyncEngine.removeUnwanted(store: store, serverID: serverID, folder: folder)
+            } catch {
+                Self.logger.error("Failed to remove unwanted songs: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        await readKept()
+        guard session.syncing.serverID == serverID,
+              session.status == .connected || session.status == .downloadingData
+        else { return false }
+        session.send(RemoteMessage(.reportSyncEditsResult) {
+            $0.requestReportSyncEditsResult.results = applied.results
+        })
+        return applied.needsSync
     }
 
     /// Syncs now, or once more after the sync that's running.
@@ -363,7 +376,13 @@ public final class Syncer {
     /// Serializes a background sync using a dedicated [externalSession] onto this single `Syncer`,
     /// guaranteeing at most one `SyncEngine` touches `store` and `folder` at a time. Cancelling
     /// this call cancels whichever sync task is currently running or being waited on.
-    func runExternalSync(using externalSession: RemoteSession) async {
+    ///
+    /// It takes the changes to the rules waiting in that Clementine first, and answers them. With
+    /// [waitingForEdits], as when Clementine woke the phone for them, it waits up to that long for
+    /// them to arrive. Without [downloads], that's all it does.
+    func runExternalSync(
+        using externalSession: RemoteSession, waitingForEdits: Duration = .zero, downloads: Bool = true
+    ) async {
         let activeTask = Mutex<Task<Void, Never>?>(nil)
         await withTaskCancellationHandler {
             // Drain any pending foreground mutation or sync task before running on
@@ -380,7 +399,7 @@ public final class Syncer {
             }
             guard !Task.isCancelled else { return }
             let runner = Task {
-                await runOnce(using: externalSession)
+                await runOnceTakingEdits(from: externalSession, waiting: waitingForEdits, downloads: downloads)
             }
             activeTask.withLock { $0 = runner }
             if Task.isCancelled { runner.cancel() }
@@ -396,6 +415,45 @@ public final class Syncer {
         if again, !Task.isCancelled {
             startSync()
         }
+    }
+
+    /// Takes the changes waiting in the Clementine connected to `session`, then syncs with it if
+    /// `downloads`, and again for any changes that arrive meanwhile.
+    private func runOnceTakingEdits(from session: RemoteSession, waiting: Duration, downloads: Bool) async {
+        let syncing = session.syncing
+        guard syncing.takesEdits, syncing.reportsState, let store else {
+            if downloads { await runOnce(using: session) }
+            return
+        }
+        let inbox = EditInbox()
+        let observer = session.addObserver { message in
+            if message.type == .syncEdits {
+                inbox.edits += message.responseSyncEdits.edits
+            }
+        }
+        defer { session.removeObserver(observer) }
+        // Clementine answers this with the changes waiting, if there are any.
+        await reportState(to: session)
+        let deadline = ContinuousClock.now + waiting
+        while inbox.edits.isEmpty, ContinuousClock.now < deadline, session.status != .disconnected {
+            guard (try? await Task.sleep(for: .milliseconds(50))) != nil else { return }
+        }
+        var syncs = downloads
+        repeat {
+            let edits = inbox.edits
+            inbox.edits = []
+            if !edits.isEmpty {
+                let needsSync = await apply(edits, from: session, serverID: syncing.serverID, in: store)
+                syncs = downloads && (syncs || needsSync)
+            }
+            if syncs {
+                // It reports once it's done.
+                await runOnce(using: session)
+                syncs = false
+            } else if !edits.isEmpty {
+                await reportState(to: session)
+            }
+        } while !inbox.edits.isEmpty && !Task.isCancelled
     }
 
     private func activeTaskValue() async {
@@ -525,8 +583,7 @@ public final class Syncer {
               session.status == .connected || session.status == .downloadingData
         else { return }
         var report = state
-        // Only the app's own connection applies changes, not a background sync's.
-        if syncing.takesEdits, session === self.session {
+        if syncing.takesEdits {
             report.features.append(.edits)
         }
         session.send(RemoteMessage(.reportSyncState) { $0.requestReportSyncState = report })
@@ -538,4 +595,10 @@ public final class Syncer {
             kept[index].downloading = now
         }
     }
+}
+
+/// Changes to the rules that have arrived over a background connection, to apply in order.
+@MainActor
+private final class EditInbox {
+    var edits: [Pb_Remote_SyncEdit] = []
 }

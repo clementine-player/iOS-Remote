@@ -32,6 +32,8 @@ final class AppModel {
     let artistImages: LibraryArtistImages
     /// Syncs songs from Clementine to the phone, while connected to it.
     let syncer: Syncer
+    /// Tells Clementine where to push to this phone.
+    let pushes: PushRegistrar
     /// Plays the songs kept on this phone, without Clementine.
     let phonePlayer = PhonePlayer()
     @ObservationIgnored private var nowPlaying: NowPlaying?
@@ -110,6 +112,7 @@ final class AppModel {
         artistImages = LibraryArtistImages(folder: .cachesDirectory.appending(path: "artist-images")) { session.send($0) }
         syncer = Syncer(
             session: session, store: TestingFeatures.enabled ? Self.openSyncStore() : nil, folder: Self.syncedFolder)
+        pushes = PushRegistrar(session: session)
         // What's kept shows before connecting, for the Clementine last connected.
         syncer.refresh()
         library = LibraryModel(model: self)
@@ -742,7 +745,7 @@ extension AppModel {
                       settings.downloadNetwork, expensive: path.expensive, constrained: path.constrained),
                   !Task.isCancelled
             else { return false }
-            return await BackgroundSync.run(session: session, syncer: syncer, settings: settings) {
+            return await BackgroundSync.run(session: session, syncer: syncer, settings: settings, pushes: pushes) {
                 UIApplication.shared.applicationState == .background
             }
         }
