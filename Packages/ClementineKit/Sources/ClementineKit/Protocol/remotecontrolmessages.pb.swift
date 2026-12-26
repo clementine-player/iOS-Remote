@@ -159,6 +159,9 @@ public nonisolated enum Pb_Remote_MsgType: Int, SwiftProtobuf.Enum, Swift.CaseIt
   /// Behind SERVER_FEATURE_SYNC_EDITS.
   case reportSyncEditsResult = 384
 
+  /// Behind SERVER_FEATURE_PUSH.
+  case reportPushRegistration = 385
+
   /// Server -> client
   case syncSources = 390
   case syncManifest = 391
@@ -346,6 +349,11 @@ public nonisolated enum Pb_Remote_ServerFeature: Int, SwiftProtobuf.Enum, Swift.
 
   /// The server answers REQUEST_ARTIST_IMAGES.
   case artistImages = 11
+
+  /// The server keeps what a client reports with REPORT_PUSH_REGISTRATION, to
+  /// wake it with a push when there's something for it. Only over TLS with a
+  /// device identity, as SERVER_FEATURE_SYNC.
+  case push = 12
 
   public init() {
     self = .unspecified
@@ -814,6 +822,67 @@ public nonisolated enum Pb_Remote_PlayOutcome: Int, SwiftProtobuf.Enum, Swift.Ca
   case unspecified = 0
   case completed = 1
   case skipped = 2
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// Who delivers a client's pushes.
+public nonisolated enum Pb_Remote_PushService: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// Apple's, for builds from the App Store and TestFlight.
+  case apnsProduction = 1
+
+  /// Apple's, for builds run from Xcode.
+  case apnsSandbox = 2
+
+  /// Any that takes Web Push (RFC 8030), such as Google's or a UnifiedPush
+  /// distributor's.
+  case webPush = 3
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// How a Web Push message is signed, to say which server sent it.
+public nonisolated enum Pb_Remote_PushSignatureAlgorithm: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// VAPID as in RFC 8292: ECDSA on P-256 with SHA-256. The public key is an
+  /// uncompressed point (65 bytes).
+  case es256 = 1
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// How a Web Push message is encrypted to its subscription.
+public nonisolated enum Pb_Remote_PushEncryptionAlgorithm: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// RFC 8291: ECDH on P-256, then AES-128-GCM. The public key is an
+  /// uncompressed point (65 bytes), and the authentication secret 16 bytes.
+  case p256Aes128Gcm = 1
+
+  public init() {
+    self = .unspecified
+  }
+
+}
+
+/// Why the client was woken.
+public nonisolated enum Pb_Remote_PushReason: Int, SwiftProtobuf.Enum, Swift.CaseIterable {
+  case unspecified = 0
+
+  /// SYNC_EDITS are waiting for it.
+  case syncEdits = 1
 
   public init() {
     self = .unspecified
@@ -1351,6 +1420,13 @@ public nonisolated struct Pb_Remote_ResponseClementineInfo: Sendable {
   public var hasServerID: Bool {self._serverID != nil}
   /// Clears the value of `serverID`. Subsequent reads from it will return its default value.
   public mutating func clearServerID() {self._serverID = nil}
+
+  /// The keys this server can sign Web Push messages to this client with, one
+  /// for each algorithm, best first. The client gives its push service the first
+  /// that they both support as the VAPID key, and says which in its
+  /// WebPushSubscription. Each client gets its own keys.
+  /// Sent with SERVER_FEATURE_PUSH.
+  public var pushSigningKeys: [Pb_Remote_PushSigningKey] = []
 
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -4308,6 +4384,201 @@ public nonisolated struct Pb_Remote_ResponseReportPlays: Sendable {
   fileprivate var _accepted: Int32? = nil
 }
 
+/// A key the server signs Web Push messages with. A client skips one whose
+/// algorithm it doesn't know.
+public nonisolated struct Pb_Remote_PushSigningKey: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var algorithm: Pb_Remote_PushSignatureAlgorithm {
+    get {_algorithm ?? .unspecified}
+    set {_algorithm = newValue}
+  }
+  /// Returns true if `algorithm` has been explicitly set.
+  public var hasAlgorithm: Bool {self._algorithm != nil}
+  /// Clears the value of `algorithm`. Subsequent reads from it will return its default value.
+  public mutating func clearAlgorithm() {self._algorithm = nil}
+
+  /// In the form the algorithm says.
+  public var publicKey: Data {
+    get {_publicKey ?? Data()}
+    set {_publicKey = newValue}
+  }
+  /// Returns true if `publicKey` has been explicitly set.
+  public var hasPublicKey: Bool {self._publicKey != nil}
+  /// Clears the value of `publicKey`. Subsequent reads from it will return its default value.
+  public mutating func clearPublicKey() {self._publicKey = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _algorithm: Pb_Remote_PushSignatureAlgorithm? = nil
+  fileprivate var _publicKey: Data? = nil
+}
+
+/// A client's subscription with its Web Push service.
+public nonisolated struct Pb_Remote_WebPushSubscription: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// An https URL.
+  public var endpoint: String {
+    get {_endpoint ?? String()}
+    set {_endpoint = newValue}
+  }
+  /// Returns true if `endpoint` has been explicitly set.
+  public var hasEndpoint: Bool {self._endpoint != nil}
+  /// Clears the value of `endpoint`. Subsequent reads from it will return its default value.
+  public mutating func clearEndpoint() {self._endpoint = nil}
+
+  /// What to encrypt messages to it with.
+  public var encryptionAlgorithm: Pb_Remote_PushEncryptionAlgorithm {
+    get {_encryptionAlgorithm ?? .unspecified}
+    set {_encryptionAlgorithm = newValue}
+  }
+  /// Returns true if `encryptionAlgorithm` has been explicitly set.
+  public var hasEncryptionAlgorithm: Bool {self._encryptionAlgorithm != nil}
+  /// Clears the value of `encryptionAlgorithm`. Subsequent reads from it will return its default value.
+  public mutating func clearEncryptionAlgorithm() {self._encryptionAlgorithm = nil}
+
+  public var publicKey: Data {
+    get {_publicKey ?? Data()}
+    set {_publicKey = newValue}
+  }
+  /// Returns true if `publicKey` has been explicitly set.
+  public var hasPublicKey: Bool {self._publicKey != nil}
+  /// Clears the value of `publicKey`. Subsequent reads from it will return its default value.
+  public mutating func clearPublicKey() {self._publicKey = nil}
+
+  public var authSecret: Data {
+    get {_authSecret ?? Data()}
+    set {_authSecret = newValue}
+  }
+  /// Returns true if `authSecret` has been explicitly set.
+  public var hasAuthSecret: Bool {self._authSecret != nil}
+  /// Clears the value of `authSecret`. Subsequent reads from it will return its default value.
+  public mutating func clearAuthSecret() {self._authSecret = nil}
+
+  /// Which of the server's push_signing_keys it was made with. The push service
+  /// only takes messages signed with that one.
+  public var signatureAlgorithm: Pb_Remote_PushSignatureAlgorithm {
+    get {_signatureAlgorithm ?? .unspecified}
+    set {_signatureAlgorithm = newValue}
+  }
+  /// Returns true if `signatureAlgorithm` has been explicitly set.
+  public var hasSignatureAlgorithm: Bool {self._signatureAlgorithm != nil}
+  /// Clears the value of `signatureAlgorithm`. Subsequent reads from it will return its default value.
+  public mutating func clearSignatureAlgorithm() {self._signatureAlgorithm = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _endpoint: String? = nil
+  fileprivate var _encryptionAlgorithm: Pb_Remote_PushEncryptionAlgorithm? = nil
+  fileprivate var _publicKey: Data? = nil
+  fileprivate var _authSecret: Data? = nil
+  fileprivate var _signatureAlgorithm: Pb_Remote_PushSignatureAlgorithm? = nil
+}
+
+/// Where to send this client's pushes, replacing what it reported before.
+/// Without a service, or what that service needs below, it takes no more pushes.
+/// There's no reply.
+public nonisolated struct Pb_Remote_RequestReportPushRegistration: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  public var service: Pb_Remote_PushService {
+    get {_service ?? .unspecified}
+    set {_service = newValue}
+  }
+  /// Returns true if `service` has been explicitly set.
+  public var hasService: Bool {self._service != nil}
+  /// Clears the value of `service`. Subsequent reads from it will return its default value.
+  public mutating func clearService() {self._service = nil}
+
+  /// For APNs: the device token, as it gave it to the app.
+  public var token: Data {
+    get {_token ?? Data()}
+    set {_token = newValue}
+  }
+  /// Returns true if `token` has been explicitly set.
+  public var hasToken: Bool {self._token != nil}
+  /// Clears the value of `token`. Subsequent reads from it will return its default value.
+  public mutating func clearToken() {self._token = nil}
+
+  /// For Web Push. One with an algorithm the server doesn't know isn't kept.
+  public var webPush: Pb_Remote_WebPushSubscription {
+    get {_webPush ?? Pb_Remote_WebPushSubscription()}
+    set {_webPush = newValue}
+  }
+  /// Returns true if `webPush` has been explicitly set.
+  public var hasWebPush: Bool {self._webPush != nil}
+  /// Clears the value of `webPush`. Subsequent reads from it will return its default value.
+  public mutating func clearWebPush() {self._webPush = nil}
+
+  /// The highest count of a nudge from this server that the client has taken.
+  /// The server's next is higher, even if its settings went back to an older
+  /// copy.
+  public var lastCount: UInt64 {
+    get {_lastCount ?? 0}
+    set {_lastCount = newValue}
+  }
+  /// Returns true if `lastCount` has been explicitly set.
+  public var hasLastCount: Bool {self._lastCount != nil}
+  /// Clears the value of `lastCount`. Subsequent reads from it will return its default value.
+  public mutating func clearLastCount() {self._lastCount = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _service: Pb_Remote_PushService? = nil
+  fileprivate var _token: Data? = nil
+  fileprivate var _webPush: Pb_Remote_WebPushSubscription? = nil
+  fileprivate var _lastCount: UInt64? = nil
+}
+
+/// What a push carries, sealed so that only the client can read it. It has no
+/// library or sync data: the client connects to get that.
+public nonisolated struct Pb_Remote_PushNudge: Sendable {
+  // SwiftProtobuf.Message conformance is added in an extension below. See the
+  // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
+  // methods supported on all messages.
+
+  /// Goes up with each push to this client, which ignores one that isn't higher
+  /// than the last. Always 8 bytes, so that the size of a push says nothing.
+  public var count: UInt64 {
+    get {_count ?? 0}
+    set {_count = newValue}
+  }
+  /// Returns true if `count` has been explicitly set.
+  public var hasCount: Bool {self._count != nil}
+  /// Clears the value of `count`. Subsequent reads from it will return its default value.
+  public mutating func clearCount() {self._count = nil}
+
+  /// One a client doesn't know still wakes it.
+  public var reason: Pb_Remote_PushReason {
+    get {_reason ?? .unspecified}
+    set {_reason = newValue}
+  }
+  /// Returns true if `reason` has been explicitly set.
+  public var hasReason: Bool {self._reason != nil}
+  /// Clears the value of `reason`. Subsequent reads from it will return its default value.
+  public mutating func clearReason() {self._reason = nil}
+
+  public var unknownFields = SwiftProtobuf.UnknownStorage()
+
+  public init() {}
+
+  fileprivate var _count: UInt64? = nil
+  fileprivate var _reason: Pb_Remote_PushReason? = nil
+}
+
 /// The first message over a pairing code or link.
 public nonisolated struct Pb_Remote_RequestPair: Sendable {
   // SwiftProtobuf.Message conformance is added in an extension below. See the
@@ -4694,7 +4965,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   // methods supported on all messages.
 
   public var version: Int32 {
-    get {_storage._version ?? 27}
+    get {_storage._version ?? 29}
     set {_uniqueStorage()._version = newValue}
   }
   /// Returns true if `version` has been explicitly set.
@@ -5329,6 +5600,16 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
   /// Clears the value of `responseArtistImage`. Subsequent reads from it will return its default value.
   public mutating func clearResponseArtistImage() {_uniqueStorage()._responseArtistImage = nil}
 
+  /// Pushes
+  public var requestReportPushRegistration: Pb_Remote_RequestReportPushRegistration {
+    get {_storage._requestReportPushRegistration ?? Pb_Remote_RequestReportPushRegistration()}
+    set {_uniqueStorage()._requestReportPushRegistration = newValue}
+  }
+  /// Returns true if `requestReportPushRegistration` has been explicitly set.
+  public var hasRequestReportPushRegistration: Bool {_storage._requestReportPushRegistration != nil}
+  /// Clears the value of `requestReportPushRegistration`. Subsequent reads from it will return its default value.
+  public mutating func clearRequestReportPushRegistration() {_uniqueStorage()._requestReportPushRegistration = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
@@ -5341,7 +5622,7 @@ public nonisolated struct Pb_Remote_Message: @unchecked Sendable {
 fileprivate nonisolated let _protobuf_package = "pb.remote"
 
 nonisolated extension Pb_Remote_MsgType: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{1}REPORT_SYNC_EDITS_RESULT\0\u{2}\u{6}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{1}SYNC_EDITS\0\u{2}\u{7}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0\u{2}\u{a}REQUEST_COVERS\0\u{2}\u{a}COVER\0\u{2}\u{a}REQUEST_ARTIST_IMAGES\0\u{2}\u{a}ARTIST_IMAGE\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0UNKNOWN\0\u{1}CONNECT\0\u{1}DISCONNECT\0\u{1}REQUEST_PLAYLISTS\0\u{1}REQUEST_PLAYLIST_SONGS\0\u{1}CHANGE_SONG\0\u{1}SET_VOLUME\0\u{1}SET_TRACK_POSITION\0\u{1}INSERT_URLS\0\u{1}REMOVE_SONGS\0\u{1}OPEN_PLAYLIST\0\u{1}CLOSE_PLAYLIST\0\u{1}LOVE\0\u{1}BAN\0\u{1}GET_LYRICS\0\u{1}DOWNLOAD_SONGS\0\u{1}SONG_OFFER_RESPONSE\0\u{1}STOP_AFTER\0\u{1}GET_LIBRARY\0\u{1}RATE_SONG\0\u{1}PLAY\0\u{1}PLAYPAUSE\0\u{1}PAUSE\0\u{1}STOP\0\u{1}NEXT\0\u{1}PREVIOUS\0\u{1}SHUFFLE_PLAYLIST\0\u{1}REPEAT\0\u{1}SHUFFLE\0\u{2}\u{c}INFO\0\u{1}CURRENT_METAINFO\0\u{1}PLAYLISTS\0\u{1}PLAYLIST_SONGS\0\u{1}ENGINE_STATE_CHANGED\0\u{1}KEEP_ALIVE\0\u{1}UPDATE_TRACK_POSITION\0\u{1}ACTIVE_PLAYLIST_CHANGED\0\u{1}FIRST_DATA_SENT_COMPLETE\0\u{1}LYRICS\0\u{1}SONG_FILE_CHUNK\0\u{1}DOWNLOAD_QUEUE_EMPTY\0\u{1}LIBRARY_CHUNK\0\u{1}DOWNLOAD_TOTAL_SIZE\0\u{1}GLOBAL_SEARCH_RESULT\0\u{1}TRANSCODING_FILES\0\u{1}GLOBAL_SEARCH_STATUS\0\u{2}\u{4}UPDATE_PLAYLIST\0\u{2}(GLOBAL_SEARCH\0\u{2}\u{a}REQUEST_SAVED_RADIOS\0\u{2}Z\u{1}REQUEST_FILES\0\u{1}APPEND_FILES\0\u{1}LIST_FILES\0\u{2}d\u{1}RENDERER_STATUS\0\u{1}RENDERER_TRACK_ENDED\0\u{1}RENDERER_ERROR\0\u{1}REQUEST_OUTPUTS\0\u{1}SET_OUTPUT\0\u{2}\u{e}RENDER_LOAD\0\u{1}RENDER_PRELOAD\0\u{1}RENDER_PLAY\0\u{1}RENDER_PAUSE\0\u{1}RENDER_STOP\0\u{1}RENDER_SEEK\0\u{1}RENDER_SET_VOLUME\0\u{2}\u{e}OUTPUTS\0\u{2}\u{14}REQUEST_BROWSE\0\u{1}REQUEST_BROWSE_ADD\0\u{2}\u{9}BROWSE\0\u{1}BROWSE_ADD_RESULT\0\u{2}\u{9}REQUEST_SYNC_SOURCES\0\u{1}REQUEST_SYNC_MANIFEST\0\u{1}REPORT_PLAYS\0\u{1}REPORT_SYNC_STATE\0\u{1}REPORT_SYNC_EDITS_RESULT\0\u{1}REPORT_PUSH_REGISTRATION\0\u{2}\u{5}SYNC_SOURCES\0\u{1}SYNC_MANIFEST\0\u{1}REPORT_PLAYS_RESULT\0\u{1}SYNC_EDITS\0\u{2}\u{7}REQUEST_SMART_PLAYLISTS\0\u{1}REQUEST_SMART_PLAYLIST_ADD\0\u{2}\u{9}SMART_PLAYLISTS\0\u{1}SMART_PLAYLIST_ADD_RESULT\0\u{2}\u{9}REQUEST_PAIR\0\u{2}\u{a}PAIRED\0\u{2}\u{a}REQUEST_COVERS\0\u{2}\u{a}COVER\0\u{2}\u{a}REQUEST_ARTIST_IMAGES\0\u{2}\u{a}ARTIST_IMAGE\0")
 }
 
 nonisolated extension Pb_Remote_EngineState: SwiftProtobuf._ProtoNameProviding {
@@ -5369,7 +5650,7 @@ nonisolated extension Pb_Remote_GlobalSearchStatus: SwiftProtobuf._ProtoNameProv
 }
 
 nonisolated extension Pb_Remote_ServerFeature: SwiftProtobuf._ProtoNameProviding {
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0\u{1}SERVER_FEATURE_SYNC_EDITS\0\u{1}SERVER_FEATURE_COVERS\0\u{1}SERVER_FEATURE_ARTIST_IMAGES\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0SERVER_FEATURE_UNSPECIFIED\0\u{1}SERVER_FEATURE_RENDERING\0\u{1}SERVER_FEATURE_BROWSE\0\u{1}SERVER_FEATURE_ENQUEUE_NEXT\0\u{1}SERVER_FEATURE_SYNC\0\u{1}SERVER_FEATURE_PLAY_REPORTS\0\u{1}SERVER_FEATURE_SMART_PLAYLISTS\0\u{1}SERVER_FEATURE_TLS_PSK\0\u{1}SERVER_FEATURE_SYNC_STATE\0\u{1}SERVER_FEATURE_SYNC_EDITS\0\u{1}SERVER_FEATURE_COVERS\0\u{1}SERVER_FEATURE_ARTIST_IMAGES\0\u{1}SERVER_FEATURE_PUSH\0")
 }
 
 nonisolated extension Pb_Remote_RendererFeature: SwiftProtobuf._ProtoNameProviding {
@@ -5470,6 +5751,22 @@ nonisolated extension Pb_Remote_SyncEditOutcome: SwiftProtobuf._ProtoNameProvidi
 
 nonisolated extension Pb_Remote_PlayOutcome: SwiftProtobuf._ProtoNameProviding {
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PLAY_OUTCOME_UNSPECIFIED\0\u{1}PLAY_OUTCOME_COMPLETED\0\u{1}PLAY_OUTCOME_SKIPPED\0")
+}
+
+nonisolated extension Pb_Remote_PushService: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PUSH_SERVICE_UNSPECIFIED\0\u{1}PUSH_SERVICE_APNS_PRODUCTION\0\u{1}PUSH_SERVICE_APNS_SANDBOX\0\u{1}PUSH_SERVICE_WEB_PUSH\0")
+}
+
+nonisolated extension Pb_Remote_PushSignatureAlgorithm: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PUSH_SIGNATURE_ALGORITHM_UNSPECIFIED\0\u{1}PUSH_SIGNATURE_ALGORITHM_ES256\0")
+}
+
+nonisolated extension Pb_Remote_PushEncryptionAlgorithm: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PUSH_ENCRYPTION_ALGORITHM_UNSPECIFIED\0\u{1}PUSH_ENCRYPTION_ALGORITHM_P256_AES128GCM\0")
+}
+
+nonisolated extension Pb_Remote_PushReason: SwiftProtobuf._ProtoNameProviding {
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{2}\0PUSH_REASON_UNSPECIFIED\0\u{1}PUSH_REASON_SYNC_EDITS\0")
 }
 
 nonisolated extension Pb_Remote_ClientPlatform: SwiftProtobuf._ProtoNameProviding {
@@ -5974,7 +6271,7 @@ nonisolated extension Pb_Remote_Shuffle: SwiftProtobuf.Message, SwiftProtobuf._M
 
 nonisolated extension Pb_Remote_ResponseClementineInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ResponseClementineInfo"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}state\0\u{3}allow_downloads\0\u{3}files_music_extensions\0\u{1}features\0\u{3}encodable_formats\0\u{3}server_id\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}state\0\u{3}allow_downloads\0\u{3}files_music_extensions\0\u{1}features\0\u{3}encodable_formats\0\u{3}server_id\0\u{3}push_signing_keys\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -5989,6 +6286,7 @@ nonisolated extension Pb_Remote_ResponseClementineInfo: SwiftProtobuf.Message, S
       case 5: try { try decoder.decodeRepeatedEnumField(value: &self.features) }()
       case 6: try { try decoder.decodeRepeatedMessageField(value: &self.encodableFormats) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self._serverID) }()
+      case 8: try { try decoder.decodeRepeatedMessageField(value: &self.pushSigningKeys) }()
       default: break
       }
     }
@@ -6020,6 +6318,9 @@ nonisolated extension Pb_Remote_ResponseClementineInfo: SwiftProtobuf.Message, S
     try { if let v = self._serverID {
       try visitor.visitSingularStringField(value: v, fieldNumber: 7)
     } }()
+    if !self.pushSigningKeys.isEmpty {
+      try visitor.visitRepeatedMessageField(value: self.pushSigningKeys, fieldNumber: 8)
+    }
     try unknownFields.traverse(visitor: &visitor)
   }
 
@@ -6031,6 +6332,7 @@ nonisolated extension Pb_Remote_ResponseClementineInfo: SwiftProtobuf.Message, S
     if lhs.features != rhs.features {return false}
     if lhs.encodableFormats != rhs.encodableFormats {return false}
     if lhs._serverID != rhs._serverID {return false}
+    if lhs.pushSigningKeys != rhs.pushSigningKeys {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -9210,6 +9512,187 @@ nonisolated extension Pb_Remote_ResponseReportPlays: SwiftProtobuf.Message, Swif
   }
 }
 
+nonisolated extension Pb_Remote_PushSigningKey: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PushSigningKey"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}algorithm\0\u{3}public_key\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self._algorithm) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self._publicKey) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._algorithm {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._publicKey {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_PushSigningKey, rhs: Pb_Remote_PushSigningKey) -> Bool {
+    if lhs._algorithm != rhs._algorithm {return false}
+    if lhs._publicKey != rhs._publicKey {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_WebPushSubscription: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".WebPushSubscription"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}endpoint\0\u{3}encryption_algorithm\0\u{3}public_key\0\u{3}auth_secret\0\u{3}signature_algorithm\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularStringField(value: &self._endpoint) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self._encryptionAlgorithm) }()
+      case 3: try { try decoder.decodeSingularBytesField(value: &self._publicKey) }()
+      case 4: try { try decoder.decodeSingularBytesField(value: &self._authSecret) }()
+      case 5: try { try decoder.decodeSingularEnumField(value: &self._signatureAlgorithm) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._endpoint {
+      try visitor.visitSingularStringField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._encryptionAlgorithm {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._publicKey {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._authSecret {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 4)
+    } }()
+    try { if let v = self._signatureAlgorithm {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 5)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_WebPushSubscription, rhs: Pb_Remote_WebPushSubscription) -> Bool {
+    if lhs._endpoint != rhs._endpoint {return false}
+    if lhs._encryptionAlgorithm != rhs._encryptionAlgorithm {return false}
+    if lhs._publicKey != rhs._publicKey {return false}
+    if lhs._authSecret != rhs._authSecret {return false}
+    if lhs._signatureAlgorithm != rhs._signatureAlgorithm {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_RequestReportPushRegistration: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".RequestReportPushRegistration"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}service\0\u{1}token\0\u{3}web_push\0\u{4}\u{3}last_count\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularEnumField(value: &self._service) }()
+      case 2: try { try decoder.decodeSingularBytesField(value: &self._token) }()
+      case 3: try { try decoder.decodeSingularMessageField(value: &self._webPush) }()
+      case 6: try { try decoder.decodeSingularUInt64Field(value: &self._lastCount) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._service {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._token {
+      try visitor.visitSingularBytesField(value: v, fieldNumber: 2)
+    } }()
+    try { if let v = self._webPush {
+      try visitor.visitSingularMessageField(value: v, fieldNumber: 3)
+    } }()
+    try { if let v = self._lastCount {
+      try visitor.visitSingularUInt64Field(value: v, fieldNumber: 6)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_RequestReportPushRegistration, rhs: Pb_Remote_RequestReportPushRegistration) -> Bool {
+    if lhs._service != rhs._service {return false}
+    if lhs._token != rhs._token {return false}
+    if lhs._webPush != rhs._webPush {return false}
+    if lhs._lastCount != rhs._lastCount {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
+nonisolated extension Pb_Remote_PushNudge: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
+  public static let protoMessageName: String = _protobuf_package + ".PushNudge"
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}count\0\u{1}reason\0")
+
+  public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
+    while let fieldNumber = try decoder.nextFieldNumber() {
+      // The use of inline closures is to circumvent an issue where the compiler
+      // allocates stack space for every case branch when no optimizations are
+      // enabled. https://github.com/apple/swift-protobuf/issues/1034
+      switch fieldNumber {
+      case 1: try { try decoder.decodeSingularFixed64Field(value: &self._count) }()
+      case 2: try { try decoder.decodeSingularEnumField(value: &self._reason) }()
+      default: break
+      }
+    }
+  }
+
+  public func traverse<V: SwiftProtobuf.Visitor>(visitor: inout V) throws {
+    // The use of inline closures is to circumvent an issue where the compiler
+    // allocates stack space for every if/case branch local when no optimizations
+    // are enabled. https://github.com/apple/swift-protobuf/issues/1034 and
+    // https://github.com/apple/swift-protobuf/issues/1182
+    try { if let v = self._count {
+      try visitor.visitSingularFixed64Field(value: v, fieldNumber: 1)
+    } }()
+    try { if let v = self._reason {
+      try visitor.visitSingularEnumField(value: v, fieldNumber: 2)
+    } }()
+    try unknownFields.traverse(visitor: &visitor)
+  }
+
+  public static func ==(lhs: Pb_Remote_PushNudge, rhs: Pb_Remote_PushNudge) -> Bool {
+    if lhs._count != rhs._count {return false}
+    if lhs._reason != rhs._reason {return false}
+    if lhs.unknownFields != rhs.unknownFields {return false}
+    return true
+  }
+}
+
 nonisolated extension Pb_Remote_RequestPair: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".RequestPair"
   public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}client_name\0\u{1}platform\0\u{3}replaces_device_id\0")
@@ -9562,7 +10045,7 @@ nonisolated extension Pb_Remote_ResponseArtistImage.Status: SwiftProtobuf._Proto
 
 nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".Message"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0\u{3}response_sync_edits\0\u{3}request_report_sync_edits_result\0\u{3}request_covers\0\u{3}response_cover\0\u{3}request_artist_images\0\u{3}response_artist_image\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{1}version\0\u{1}type\0\u{4}\u{8}request_playlist_songs\0\u{3}request_change_song\0\u{3}request_set_volume\0\u{1}repeat\0\u{1}shuffle\0\u{3}response_clementine_info\0\u{3}response_current_metadata\0\u{3}response_playlists\0\u{3}response_playlist_songs\0\u{3}response_engine_state_changed\0\u{3}response_update_track_position\0\u{3}request_connect\0\u{3}response_disconnect\0\u{3}request_set_track_position\0\u{3}response_active_changed\0\u{3}request_insert_urls\0\u{3}request_remove_songs\0\u{3}request_playlists\0\u{3}request_open_playlist\0\u{3}request_close_playlist\0\u{3}response_lyrics\0\u{3}request_download_songs\0\u{3}response_song_file_chunk\0\u{3}response_song_offer\0\u{3}response_library_chunk\0\u{3}request_rate_song\0\u{3}response_download_total_size\0\u{3}request_global_search\0\u{3}response_global_search\0\u{3}response_transcoder_status\0\u{3}response_global_search_status\0\u{4}\u{a}request_list_files\0\u{3}request_append_files\0\u{3}response_list_files\0\u{3}request_update_playlist\0\u{3}response_saved_radios\0\u{4}\u{7}response_outputs\0\u{3}request_set_output\0\u{3}request_render_load\0\u{3}request_render_preload\0\u{3}request_render_seek\0\u{3}request_render_volume\0\u{3}renderer_status\0\u{3}renderer_error\0\u{3}renderer_track_ended\0\u{3}request_browse\0\u{3}response_browse\0\u{3}request_browse_add\0\u{3}response_browse_add\0\u{3}request_sync_sources\0\u{3}response_sync_sources\0\u{3}request_sync_manifest\0\u{3}response_sync_manifest\0\u{3}request_report_plays\0\u{3}response_report_plays\0\u{3}request_smart_playlist_add\0\u{3}response_smart_playlist_add\0\u{3}request_smart_playlists\0\u{3}response_smart_playlists\0\u{3}request_pair\0\u{3}response_paired\0\u{3}request_report_sync_state\0\u{3}response_sync_edits\0\u{3}request_report_sync_edits_result\0\u{3}request_covers\0\u{3}response_cover\0\u{3}request_artist_images\0\u{3}response_artist_image\0\u{3}request_report_push_registration\0")
 
   fileprivate class _StorageClass {
     var _version: Int32? = nil
@@ -9635,6 +10118,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
     var _responseCover: Pb_Remote_ResponseCover? = nil
     var _requestArtistImages: Pb_Remote_RequestArtistImages? = nil
     var _responseArtistImage: Pb_Remote_ResponseArtistImage? = nil
+    var _requestReportPushRegistration: Pb_Remote_RequestReportPushRegistration? = nil
 
       // This property is used as the initial default value for new instances of the type.
       // The type itself is protecting the reference to its storage via CoW semantics.
@@ -9715,6 +10199,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       _responseCover = source._responseCover
       _requestArtistImages = source._requestArtistImages
       _responseArtistImage = source._responseArtistImage
+      _requestReportPushRegistration = source._requestReportPushRegistration
     }
   }
 
@@ -9803,6 +10288,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         case 90: try { try decoder.decodeSingularMessageField(value: &_storage._responseCover) }()
         case 91: try { try decoder.decodeSingularMessageField(value: &_storage._requestArtistImages) }()
         case 92: try { try decoder.decodeSingularMessageField(value: &_storage._responseArtistImage) }()
+        case 93: try { try decoder.decodeSingularMessageField(value: &_storage._requestReportPushRegistration) }()
         default: break
         }
       }
@@ -10025,6 +10511,9 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
       try { if let v = _storage._responseArtistImage {
         try visitor.visitSingularMessageField(value: v, fieldNumber: 92)
       } }()
+      try { if let v = _storage._requestReportPushRegistration {
+        try visitor.visitSingularMessageField(value: v, fieldNumber: 93)
+      } }()
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -10104,6 +10593,7 @@ nonisolated extension Pb_Remote_Message: SwiftProtobuf.Message, SwiftProtobuf._M
         if _storage._responseCover != rhs_storage._responseCover {return false}
         if _storage._requestArtistImages != rhs_storage._requestArtistImages {return false}
         if _storage._responseArtistImage != rhs_storage._responseArtistImage {return false}
+        if _storage._requestReportPushRegistration != rhs_storage._requestReportPushRegistration {return false}
         return true
       }
       if !storagesAreEqual {return false}

@@ -1,14 +1,20 @@
 # Privacy policy
 
 Clementine Remote controls the Clementine music player over your local network. It has no
-analytics, advertising or tracking. The only thing it ever sends to us is a crash report, and
-only when you say so.
+analytics, advertising or tracking. The only things that ever reach us are a crash report, when
+you say so, and the pushes described below, which we pass on without keeping.
 
 - **Local network.** The app only connects to the Clementine you choose, found on your local
   network or by its address. iOS asks you before the app can look for it.
 - **Background updates.** While the phone is charging, the app connects to the last Clementine
   you used to update the music you keep on the phone. You can turn this off in Settings, with
   *Update kept music in the background*.
+- **Pushes.** With the same setting on, a Clementine you've paired with can wake the app when you
+  change there what the phone keeps. The app gives that Clementine the address Apple gave it for
+  pushes to this phone. Clementine sends each push to our server, which passes it to Apple. Only
+  the phone can read what a push says, which is just that there's something to collect: it says
+  nothing about your music. We don't keep the address or the push; the server's log has when it
+  came and the internet address of your Clementine.
 - **Camera.** If you allow it, the app uses the camera to scan the pairing code Clementine
   shows. It only reads the code in the picture, on the device; pictures aren't kept or sent
   anywhere.

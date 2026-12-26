@@ -17,13 +17,15 @@ public enum PairedConnections {
     /// Server ids being re-keyed now, so that reconnecting doesn't start a second one.
     private static let rekeying = Mutex<Set<String>>([])
 
-    /// Called once `channel` has opened to `endpoint`. If it reached a paired Clementine over a
+    /// Called once `channel` has opened to `endpoint` with `psk`. If it reached a paired Clementine over a
     /// stronger key exchange group than this phone's secret for it came over, asks for a new secret in the background, on a connection of its own, so that this one carries on
     /// undisturbed.
-    static func opened(_ channel: MessageChannel, to endpoint: Endpoint) {
-        guard TestingFeatures.enabled else { return }
+    static func opened(_ channel: MessageChannel, with psk: Psk?, to endpoint: Endpoint) {
+        guard TestingFeatures.enabled, let psk else { return }
         let pairings = store.withLock { $0 }
-        guard let pairing = pairings.pairing(at: endpoint), pairing.shouldRekey(over: channel.tlsGroupCode),
+        guard let pairing = pairings.pairing(at: endpoint) else { return }
+        pairings.connected(to: pairing.serverID, withKey: psk.key)
+        guard pairing.shouldRekey(over: channel.tlsGroupCode),
               rekeying.withLock({ $0.insert(pairing.serverID).inserted }) else { return }
         Task.detached {
             await rekey(pairing, at: endpoint, in: pairings)

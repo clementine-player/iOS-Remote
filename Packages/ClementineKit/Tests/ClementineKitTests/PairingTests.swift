@@ -45,6 +45,8 @@ struct RemoteKeysTests {
             == hex("da170f72d5f6d4e691601317a2d5ccdc0fbf014fc1c285690e5602ea1597b238"))
         #expect(RemoteKeys.identityKey(secret: secret)
             == hex("c6eeb6899162a061234a4705de119d6e145107acc48d93998c4bcc6e9db3d46e"))
+        #expect(RemoteKeys.pushKey(secret: secret)
+            == hex("17a9699cce139a386243938d8c2e2d4bd78bfa1c5c42f13c36a7af4fe4922c61"))
         #expect(RemoteKeys.deviceIdentity(secret: secret, nonce: bytes(from: 32, count: 16))
             == "d1:ICEiIyQlJicoKSorLC0uLw.sxak4TIoD-Ytp_6yfOlpZw")
     }

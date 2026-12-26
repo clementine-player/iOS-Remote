@@ -31,9 +31,26 @@ struct ClementineRemoteApp: App {
     }
 }
 
-/// Takes the app's icon's shortcuts, at launch and while running.
+/// Takes the app's icon's shortcuts, at launch and while running, and pushes from Clementine.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        AppModel.shared?.registerForPushes()
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        AppModel.shared?.pushTokenChanged(to: token)
+    }
+
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification payload: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        await AppModel.shared?.pushed(payload) == true ? .newData : .noData
+    }
+
     func application(
         _ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
         options: UIScene.ConnectionOptions

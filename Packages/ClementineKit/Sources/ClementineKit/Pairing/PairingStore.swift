@@ -81,8 +81,8 @@ public final class PairingStore: Sendable {
     private static let addressPrefix = "address:"
 
     private let storage: any PairingStorage
-    /// Every store reads and writes the same items.
-    private static let rekeyLock = Mutex(())
+    /// Every store reads and writes the same items: held while changing part of a record.
+    private static let recordLock = Mutex(())
 
     public init(storage: any PairingStorage = KeychainPairingStorage()) {
         self.storage = storage
@@ -92,27 +92,45 @@ public final class PairingStore: Sendable {
         var deviceID: String
         var secret: String
         var group: Int
+        /// The secret before a re-key, until a connection has used the new one: Clementine seals
+        /// pushes with it until then.
+        var previousSecret: String?
+        /// The count of the last push taken from this Clementine.
+        var pushCount: UInt64?
 
         enum CodingKeys: String, CodingKey {
             case deviceID = "device_id"
             case secret
             case group
+            case previousSecret = "previous_secret"
+            case pushCount = "push_count"
+        }
+
+        init(_ pairing: Pairing) {
+            deviceID = pairing.deviceID
+            secret = Base64URL.encode(pairing.secret)
+            group = pairing.deliveredOverGroup
         }
     }
 
+    private func record(for serverID: String) -> Record? {
+        storage.data(for: Self.pairedPrefix + serverID).flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
+    }
+
+    private func store(_ record: Record, for serverID: String) {
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        storage.set(data, for: Self.pairedPrefix + serverID)
+    }
+
     public func pairing(for serverID: String) -> Pairing? {
-        guard let data = storage.data(for: Self.pairedPrefix + serverID),
-              let record = try? JSONDecoder().decode(Record.self, from: data),
+        guard let record = record(for: serverID),
               let secret = Base64URL.decode(record.secret), secret.count == RemoteKeys.keySize else { return nil }
         return Pairing(serverID: serverID, deviceID: record.deviceID, secret: secret, deliveredOverGroup: record.group)
     }
 
     /// Stores `pairing`, replacing what this phone held for its server id.
     public func put(_ pairing: Pairing) {
-        let record = Record(
-            deviceID: pairing.deviceID, secret: Base64URL.encode(pairing.secret), group: pairing.deliveredOverGroup)
-        guard let data = try? JSONEncoder().encode(record) else { return }
-        storage.set(data, for: Self.pairedPrefix + pairing.serverID)
+        Self.recordLock.withLock { _ in store(Record(pairing), for: pairing.serverID) }
         markOffersTLS(pairing.serverID)
     }
 
@@ -120,10 +138,49 @@ public final class PairingStore: Sendable {
     /// changed meanwhile, as when it paired again. Returns whether it was stored.
     @discardableResult
     public func putRekeyed(_ rekeyed: Pairing, replacing old: Pairing) -> Bool {
-        Self.rekeyLock.withLock { _ in
-            guard let held = pairing(for: old.serverID), held.deviceID == old.deviceID,
-                  held.secret == old.secret else { return false }
-            put(rekeyed)
+        Self.recordLock.withLock { _ in
+            guard let held = record(for: old.serverID), held.deviceID == old.deviceID,
+                  held.secret == Base64URL.encode(old.secret) else { return false }
+            var record = Record(rekeyed)
+            record.previousSecret = held.secret
+            // Clementine's count carries on over a re-key.
+            record.pushCount = held.pushCount
+            store(record, for: old.serverID)
+            return true
+        }
+    }
+
+    /// Notes that a connection to `serverID` has used `key`, the PSK of one of this phone's
+    /// secrets. If that's the current one, Clementine has dropped the one before it, and so does
+    /// this phone.
+    public func connected(to serverID: String, withKey key: Data) {
+        Self.recordLock.withLock { _ in
+            guard var held = record(for: serverID), held.previousSecret != nil,
+                  let secret = Base64URL.decode(held.secret), RemoteKeys.devicePsk(secret: secret) == key
+            else { return }
+            held.previousSecret = nil
+            store(held, for: serverID)
+        }
+    }
+
+    /// The secrets `serverID` may have sealed a push with: the current one, and while re-keying,
+    /// the one before it.
+    func pushSecrets(for serverID: String) -> [Data] {
+        guard let held = record(for: serverID) else { return [] }
+        return [held.secret, held.previousSecret].compactMap { $0.flatMap(Base64URL.decode) }
+    }
+
+    /// The count of the last push taken from `serverID`; 0 before the first.
+    public func lastPushCount(for serverID: String) -> UInt64 {
+        record(for: serverID)?.pushCount ?? 0
+    }
+
+    /// Takes the push numbered `count` from `serverID`: false if it isn't newer than the last.
+    func takePush(_ count: UInt64, from serverID: String) -> Bool {
+        Self.recordLock.withLock { _ in
+            guard var held = record(for: serverID), count > held.pushCount ?? 0 else { return false }
+            held.pushCount = count
+            store(held, for: serverID)
             return true
         }
     }
@@ -158,6 +215,16 @@ public final class PairingStore: Sendable {
     /// The pairing for the Clementine last seen at `endpoint`, if this phone holds one.
     public func pairing(at endpoint: Endpoint) -> Pairing? {
         serverID(at: endpoint).flatMap(pairing(for:))
+    }
+
+    /// Every address `serverID` was the last to answer at, in no order.
+    public func endpoints(for serverID: String) -> [Endpoint] {
+        storage.accounts().filter { $0.hasPrefix(Self.addressPrefix) }.compactMap { account in
+            guard storage.data(for: account) == Data(serverID.utf8) else { return nil }
+            let parts = account.dropFirst(Self.addressPrefix.count).split(separator: "/", maxSplits: 1)
+            guard parts.count == 2, let port = UInt16(parts[0]) else { return nil }
+            return Endpoint(host: String(parts[1]), port: port)
+        }
     }
 
     /// Host names are case-insensitive; an IPv6 address has colons, so the port goes first.

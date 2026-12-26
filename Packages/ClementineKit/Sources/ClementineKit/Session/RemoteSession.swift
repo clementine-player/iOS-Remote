@@ -148,6 +148,8 @@ public final class RemoteSession {
 
     private var connection: ClementineConnection?
     private var sender: AsyncStream<RemoteMessage>.Continuation?
+    /// Sends the commands given to `sender`, until it's finished.
+    private var sending: Task<Void, Never>?
     private var requestedPlaylists: Set<Int32> = []
     private var lyricsRequested = false
     private var refreshPlaylistsWhenReady = false
@@ -185,6 +187,13 @@ public final class RemoteSession {
         drop()
         reset()
         setStatus(.disconnected)
+    }
+
+    /// Disconnects as [disconnect], once every command so far has been sent.
+    public func finishAndDisconnect() async {
+        sender?.finish()
+        await sending?.value
+        disconnect()
     }
 
     /// Disconnects quietly for the app's time in the background.
@@ -257,7 +266,7 @@ public final class RemoteSession {
         // One queue of commands, so they reach Clementine in order.
         let (commands, sender) = AsyncStream.makeStream(of: RemoteMessage.self)
         self.sender = sender
-        Task {
+        sending = Task {
             for await command in commands {
                 await connection.send(command)
             }
@@ -274,6 +283,7 @@ public final class RemoteSession {
     private func drop() {
         sender?.finish()
         sender = nil
+        sending = nil
         // Clear `connection` synchronously so stale events from it are ignored immediately,
         // while closing the old TCP socket politely in the background.
         let previous = connection

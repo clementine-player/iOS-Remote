@@ -22,6 +22,7 @@ public enum RemoteKeys {
     private static let linkSalt = "clementine-remote-pairing-link-v1"
     private static let devicePskSalt = "clementine-remote-device-psk-v1"
     private static let identityKeySalt = "clementine-remote-device-identity-v1"
+    private static let pushSalt = "clementine-remote-device-push-v1"
     private static let zeroconfSalt = "clementine-remote-zeroconf-v1"
     private static let zeroconfTagSize = 12
 
@@ -50,6 +51,11 @@ public enum RemoteKeys {
     /// The key that a device identity's tag is made with.
     public static func identityKey(secret: Data) -> Data {
         hkdf(salt: Data(identityKeySalt.utf8), ikm: secret)
+    }
+
+    /// The key that a push from Clementine to this phone is sealed with (see ``PushNudges``).
+    public static func pushKey(secret: Data) -> Data {
+        hkdf(salt: Data(pushSalt.utf8), ikm: secret)
     }
 
     /// The first ``identityPartSize`` bytes of HMAC-SHA256(identity key, nonce).

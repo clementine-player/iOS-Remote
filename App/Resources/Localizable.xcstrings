@@ -28377,6 +28377,7 @@
     },
     "While the phone is charging, on a network Download over allows, music set to Every time I connect is updated from the last Clementine you connected to, if it's on." : {
       "comment" : "Under the switch above. \"Every time I connect\" is the choice in the Keep on this phone sheet.",
+      "extractionState" : "stale",
       "localizations" : {
         "ru" : {
           "stringUnit" : {
@@ -28385,6 +28386,9 @@
           }
         }
       }
+    },
+    "While the phone is charging, on a network Download over allows, music set to Every time I connect is updated from the last Clementine you connected to, if it's on. Changes made to it in Clementine come sooner, charging or not." : {
+      "comment" : "Under the switch above. \"Every time I connect\" is the choice in the Keep on this phone sheet."
     },
     "Wi-Fi and mobile data, not in Low Data Mode" : {
       "comment" : "A choice under Download over: Wi-Fi, and mobile data unless Low Data Mode is on.",
