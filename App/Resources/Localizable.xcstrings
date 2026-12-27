@@ -367,7 +367,15 @@
       }
     },
     "%@'s identity has changed" : {
-      "comment" : "Title of the message shown when what answered at a paired Clementine's address couldn't prove it's that Clementine. The placeholder is the computer's name or address."
+      "comment" : "Title of the message shown when what answered at a paired Clementine's address couldn't prove it's that Clementine. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Идентификация %@ изменилась"
+          }
+        }
+      }
     },
     "%lld albums" : {
       "localizations" : {
@@ -2784,7 +2792,15 @@
       }
     },
     "A different Clementine answered, so nothing was paired. Scan the code again, with this device on the same Wi-Fi as the computer showing it." : {
-      "comment" : "Pairing didn't work: a different Clementine answered than the one whose code was scanned."
+      "comment" : "Pairing didn't work: a different Clementine answered than the one whose code was scanned.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ответил другой Clementine, поэтому ничего не было сопряжено. Отсканируйте код снова, при этом устройство должно быть в той же сети Wi-Fi, что и компьютер, на котором показан код."
+          }
+        }
+      }
     },
     "About" : {
       "localizations" : {
@@ -6521,7 +6537,15 @@
       }
     },
     "Clementine didn't take that code. Check the words, or show a new code in its Network Remote settings: each code works once, for 10 minutes." : {
-      "comment" : "Pairing didn't work: the words or the code were wrong, or used already."
+      "comment" : "Pairing didn't work: the words or the code were wrong, or used already.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine не принял этот код. Проверьте слова или покажите новый код в его настройках сетевого удалённого управления: каждый код действует один раз и в течение 10 минут."
+          }
+        }
+      }
     },
     "Clementine doesn't allow downloads. Turn them on in its Network Remote settings." : {
       "localizations" : {
@@ -7245,7 +7269,15 @@
       }
     },
     "Clementine refused to pair. Show a new code in its Network Remote settings, and try again." : {
-      "comment" : "Pairing didn't work: Clementine refused, as when its code has expired."
+      "comment" : "Pairing didn't work: Clementine refused, as when its code has expired.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine отказался выполнить сопряжение. Покажите новый код в его настройках сетевого удалённого управления и повторите попытку."
+          }
+        }
+      }
     },
     "Clementine stopped answering. Check that it's still running, then connect again." : {
       "localizations" : {
@@ -12797,7 +12829,15 @@
       "comment" : "Under the boxes the pairing words are typed into."
     },
     "Encrypted" : {
-      "comment" : "Shown with a padlock on the connection sheet when the connection to Clementine is encrypted."
+      "comment" : "Shown with a padlock on the connection sheet when the connection to Clementine is encrypted.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Шифровано"
+          }
+        }
+      }
     },
     "Enter the auth code shown in Clementine's Network Remote settings." : {
       "comment" : "Shortcut and widget error when Clementine rejects the saved auth code.",
@@ -16978,7 +17018,15 @@
       }
     },
     "Not encrypted" : {
-      "comment" : "Shown with an open padlock on the connection sheet when the connection to Clementine isn't encrypted."
+      "comment" : "Shown with an open padlock on the connection sheet when the connection to Clementine isn't encrypted.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не шифровано"
+          }
+        }
+      }
     },
     "Not looking on this network" : {
       "localizations" : {
@@ -17993,16 +18041,48 @@
       "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can encrypt once this device pairs with it. The placeholder is the computer's name or address."
     },
     "Pair" : {
-      "comment" : "Button: pair with Clementine."
+      "comment" : "Button: pair with Clementine.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжение"
+          }
+        }
+      }
     },
     "Pair again" : {
-      "comment" : "Button: pair this device with Clementine again."
+      "comment" : "Button: pair this device with Clementine again.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторное сопряжение"
+          }
+        }
+      }
     },
     "Pair with %@" : {
-      "comment" : "Title of the sheet where the pairing words are typed. The placeholder is the computer's name or address."
+      "comment" : "Title of the sheet where the pairing words are typed. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжение с %@"
+          }
+        }
+      }
     },
     "Pair with %@ again" : {
-      "comment" : "Title of the sheet where the pairing words are typed, when this device was paired with that Clementine before. The placeholder is the computer's name or address."
+      "comment" : "Title of the sheet where the pairing words are typed, when this device was paired with that Clementine before. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторное сопряжение с %@"
+          }
+        }
+      }
     },
     "Pair with Clementine at %@?" : {
       "comment" : "Title of the question asked after scanning Clementine's pairing code. The placeholder is the address, such as 192.168.1.20."
@@ -18011,10 +18091,26 @@
       "comment" : "Under \"Encrypted\" on the connection sheet. The placeholder is the computer's name or address."
     },
     "Pairing code" : {
-      "comment" : "Heading over the eight boxes the pairing words are typed into."
+      "comment" : "Heading over the eight boxes the pairing words are typed into.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Код сопряжения"
+          }
+        }
+      }
     },
     "Pairing with Clementine" : {
-      "comment" : "Shown while pairing with Clementine."
+      "comment" : "Shown while pairing with Clementine.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сопряжение с Clementine"
+          }
+        }
+      }
     },
     "Pause" : {
       "localizations" : {
@@ -18228,7 +18324,15 @@
       }
     },
     "Phone" : {
-      "comment" : "The name of the playlist the app creates in Clementine, which songs tapped on the phone play from."
+      "comment" : "The name of the playlist the app creates in Clementine, which songs tapped on the phone play from.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Телефон"
+          }
+        }
+      }
     },
     "Phone volume" : {
       "localizations" : {
@@ -18666,7 +18770,15 @@
       }
     },
     "Play from here" : {
-      "comment" : "A choice under When I tap a song: plays the song and the ones after it. The same in the Android app."
+      "comment" : "A choice under When I tap a song: plays the song and the ones after it. The same in the Android app.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Играть отсюда"
+          }
+        }
+      }
     },
     "Play from here in the current playlist" : {
       "comment" : "A choice under When I tap a song: adds the song and the ones after it to the current playlist, and plays it. The same in the Android app."
@@ -21843,7 +21955,15 @@
       }
     },
     "Removed from %@" : {
-      "comment" : "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address."
+      "comment" : "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалено из %@"
+          }
+        }
+      }
     },
     "Repeat album" : {
       "localizations" : {
@@ -22362,7 +22482,15 @@
       }
     },
     "Replace" : {
-      "comment" : "Button: pair again, replacing this device's pairing."
+      "comment" : "Button: pair again, replacing this device's pairing.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменить"
+          }
+        }
+      }
     },
     "Replace existing files" : {
       "localizations" : {
@@ -22660,10 +22788,26 @@
       }
     },
     "Scan Clementine's code" : {
-      "comment" : "Title of the screen showing the camera, to scan Clementine's pairing code."
+      "comment" : "Title of the screen showing the camera, to scan Clementine's pairing code.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканировать код Clementine"
+          }
+        }
+      }
     },
     "Scan the code" : {
-      "comment" : "Button on the connect screen: opens the camera, in the app, to scan Clementine's pairing code."
+      "comment" : "Button on the connect screen: opens the camera, in the app, to scan Clementine's pairing code.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сканировать код"
+          }
+        }
+      }
     },
     "Scan the code instead" : {
       "comment" : "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code."
@@ -26612,7 +26756,15 @@
       }
     },
     "The words in pairing codes are the Electronic Frontier Foundation's short wordlist 1, without \"yo-yo\". Licensed under the Creative Commons Attribution 3.0 United States License." : {
-      "comment" : "In Open-source software, under EFF short wordlist: the list of English words that codes for pairing a phone with Clementine are made of."
+      "comment" : "In Open-source software, under EFF short wordlist: the list of English words that codes for pairing a phone with Clementine are made of.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слова в кодах сопряжения взяты из краткого списка слов Electronic Frontier Foundation 1, без «yo-yo». Лицензия — Creative Commons Attribution 3.0 United States."
+          }
+        }
+      }
     },
     "There isn't enough space on this phone" : {
       "localizations" : {
@@ -27585,7 +27737,15 @@
       "comment" : "Text of the sheet where the pairing words are typed."
     },
     "Type the words" : {
-      "comment" : "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows."
+      "comment" : "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Типы слов"
+          }
+        }
+      }
     },
     "Type the words shown in Clementine's Network Remote settings, or scan its code with your camera." : {
       "comment" : "Text of the same sheet."
@@ -28471,7 +28631,15 @@
       }
     },
     "Word %lld" : {
-      "comment" : "For screen readers: one of the eight boxes the pairing words are typed into. The placeholder is its number, from 1 to 8."
+      "comment" : "For screen readers: one of the eight boxes the pairing words are typed into. The placeholder is its number, from 1 to 8.",
+      "localizations" : {
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Слово %lld"
+          }
+        }
+      }
     },
     "Year" : {
       "localizations" : {
