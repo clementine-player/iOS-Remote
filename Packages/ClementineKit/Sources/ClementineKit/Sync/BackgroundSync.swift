@@ -11,6 +11,8 @@ public enum BackgroundSync {
     public static let interval: TimeInterval = 6 * 60 * 60
     /// How long a run waits for Clementine to say what it is.
     static let connectTimeout: Duration = .seconds(15)
+    /// As above, for each address a run for a push tries: iOS gives it about 30 seconds in all.
+    static let pushConnectTimeout: Duration = .seconds(5)
     /// How long a run for a push waits for the changes it's about.
     static let editsTimeout: Duration = .seconds(5)
 
@@ -63,7 +65,8 @@ public enum BackgroundSync {
               let rules = try? await store.rules(serverID: serverID), hasRulesToSync(rules)
         else { return false }
 
-        guard let backgroundSession = await connect(to: endpoint, serverID: serverID, settings: settings),
+        guard let backgroundSession = await connect(
+            to: endpoint, serverID: serverID, settings: settings, timeout: connectTimeout),
               backgroundSession.syncing.available
         else { return false }
         pushes?.register(with: backgroundSession)
@@ -108,7 +111,8 @@ public enum BackgroundSync {
         // Where the app last connected first, as the others may be from other networks.
         for endpoint in known.filter({ $0 == last }) + known.filter({ $0 != last }) {
             guard !Task.isCancelled else { return false }
-            guard let backgroundSession = await connect(to: endpoint, serverID: nudge.serverID, settings: settings)
+            guard let backgroundSession = await connect(
+                to: endpoint, serverID: nudge.serverID, settings: settings, timeout: pushConnectTimeout)
             else { continue }
             pushes?.register(with: backgroundSession)
             await syncer.runExternalSync(using: backgroundSession, waitingForEdits: editsTimeout, downloads: downloads)
@@ -120,8 +124,10 @@ public enum BackgroundSync {
 
     /// A session of a background sync's own, so that looking for Clementine away from its network
     /// never clears or alerts on the app's: connected to the Clementine `serverID` at `endpoint`,
-    /// which can sync. Nil if it isn't there, or another is.
-    private static func connect(to endpoint: Endpoint, serverID: String, settings: Settings) async -> RemoteSession? {
+    /// which can sync. Nil if it isn't there, doesn't say what it is within `timeout`, or another is.
+    private static func connect(
+        to endpoint: Endpoint, serverID: String, settings: Settings, timeout: Duration
+    ) async -> RemoteSession? {
         let session = RemoteSession()
         let heard = Heard()
         let observer = session.addObserver { message in
@@ -132,7 +138,7 @@ public enum BackgroundSync {
         defer { session.removeObserver(observer) }
         session.connect(to: endpoint, authCode: settings.lastAuthCode, sendPlaylistSongs: false)
 
-        let deadline = ContinuousClock.now + connectTimeout
+        let deadline = ContinuousClock.now + timeout
         while !heard.info, session.status != .disconnected,
               ContinuousClock.now < deadline, !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))

@@ -8,10 +8,22 @@ extension AppModel {
     /// How long the app has for a push: iOS gives it about 30 seconds.
     private static let pushTime: Duration = .seconds(25)
 
-    /// Asks iOS for this phone's push token, as Apple says to each time the app starts.
+    /// Asks iOS for this phone's push token, as Apple says to each time the app starts. With
+    /// Update kept music in the background off, it asks for no more pushes instead: a Clementine
+    /// the phone isn't connected to doesn't know yet that it's off.
     func registerForPushes() {
         guard TestingFeatures.enabled else { return }
-        UIApplication.shared.registerForRemoteNotifications()
+        if settings.backgroundSync {
+            UIApplication.shared.registerForRemoteNotifications()
+        } else {
+            UIApplication.shared.unregisterForRemoteNotifications()
+        }
+    }
+
+    /// Update kept music in the background was turned on or off.
+    func backgroundSyncChanged() {
+        pushes.settingsChanged()
+        registerForPushes()
     }
 
     /// iOS gave the app `token`. Clementine gets it when the phone connects.
