@@ -14,7 +14,7 @@ you say so, and the pushes described below, which we pass on without keeping.
   pushes to this phone. Clementine sends each push to our server, which passes it to Apple. Only
   the phone can read what a push says, which is just that there's something to collect: it says
   nothing about your music. We don't keep the address or the push; the server's log has when it
-  came and the internet address of your Clementine.
+  came and the internet address of your Clementine. Turning the setting off ends it.
 - **Camera.** If you allow it, the app uses the camera to scan the pairing code Clementine
   shows. It only reads the code in the picture, on the device; pictures aren't kept or sent
   anywhere.

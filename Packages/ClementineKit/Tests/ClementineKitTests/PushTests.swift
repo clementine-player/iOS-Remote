@@ -126,7 +126,7 @@ struct PushRegistrarTests {
         clementine.received.filter { $0.type == .reportPushRegistration }.map(\.requestReportPushRegistration)
     }
 
-    @Test func sendsTheTokenAndStopsWithTheSetting() async throws {
+    @Test func sendsTheTokenWhileTheSettingIsOn() async throws {
         let clementine = try await FakeClementine()
         defer { clementine.stop() }
         pairings.put(pairing(SyncerTests.server, secret(0)))
@@ -147,6 +147,14 @@ struct PushRegistrarTests {
         try await eventually { registrations(clementine).count == 2 }
         #expect(!registrations(clementine)[1].hasService)
         #expect(!registrations(clementine)[1].hasToken)
+        #expect(registrar.token == nil)
+
+        // On again, it waits for iOS to give the token back, though it's the same one.
+        settings.store.set(true, forKey: SettingKey.backgroundSync)
+        registrar.settingsChanged()
+        registrar.tokenChanged(to: token)
+        try await eventually { registrations(clementine).count == 3 }
+        #expect(registrations(clementine)[2].token == Data([1, 2, 3]))
         await session.finishAndDisconnect()
     }
 
@@ -246,6 +254,21 @@ struct PushWakeTests {
         #expect(clementine.received.contains { $0.type == .reportSyncEditsResult })
         #expect(!clementine.received.contains { $0.type == .requestSyncManifest })
         #expect(clementine.received.last { $0.type == .reportSyncState }?.requestReportSyncState.rules.count == 1)
+    }
+
+    @Test func triesTheNextAddressWhenOneDoesntAnswer() async throws {
+        let clementine = try await clementineWithAChange()
+        defer { clementine.stop() }
+        // Something else has the address the app last connected to, and says nothing.
+        let other = try await FakeClementine()
+        defer { other.stop() }
+        other.respond { _, _ in }
+        pairings.rememberAddress(SyncerTests.server, at: clementine.endpoint)
+
+        #expect(await wake(try nudge(1, secret: secret(0)), at: other.endpoint, downloads: false))
+
+        #expect(other.received.contains { $0.type == .connect })
+        try await clementine.waitUntil { $0.received.contains { $0.type == .reportSyncEditsResult } }
     }
 
     @Test func doesntConnectForAPushItCantOpen() async throws {

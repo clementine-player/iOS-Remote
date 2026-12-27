@@ -103,7 +103,7 @@ struct SettingsView: View {
                             "While the phone is charging, on a network Download over allows, music set to Every time I connect is updated from the last Clementine you connected to, if it's on. Changes made to it in Clementine come sooner, charging or not.",
                             comment: "Under the switch above. \"Every time I connect\" is the choice in the Keep on this phone sheet.")
                     }
-                    .onChange(of: backgroundSync) { model.pushes.settingsChanged() }
+                    .onChange(of: backgroundSync) { model.backgroundSyncChanged() }
                 }
                 Toggle(isOn: $replaceExisting) {
                     Text("Replace existing files")

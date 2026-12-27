@@ -14,7 +14,8 @@ public struct PushToken: Sendable, Equatable {
 
 /// Tells each Clementine this phone is paired with where to push to it, so that it can wake the
 /// phone for changes made in its Devices tab: each time the phone connects, and when the token
-/// or Update kept music in the background changes. With the setting off, it says to stop.
+/// or Update kept music in the background changes. With the setting off, it says to stop, and the
+/// app asks iOS to refuse the pushes of those that haven't heard.
 @MainActor
 public final class PushRegistrar {
     private let session: RemoteSession
@@ -46,10 +47,14 @@ public final class PushRegistrar {
         register(with: session)
     }
 
-    /// The app's settings changed.
+    /// The app's settings changed. With Update kept music in the background off, the app gives the
+    /// token back to iOS, and gets one again when it's on.
     public func settingsChanged() {
         guard settings.backgroundSync != wasEnabled else { return }
         wasEnabled = settings.backgroundSync
+        if !wasEnabled {
+            token = nil
+        }
         register(with: session)
     }
 
