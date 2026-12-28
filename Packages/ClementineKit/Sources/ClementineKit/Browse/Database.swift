@@ -34,6 +34,12 @@ final class Database {
             case .orderedDescending: return 1
             }
         }, nil)
+        // What a name is sorted by in the library: see SortName.
+        sqlite3_create_function_v2(
+            handle, "sort_name", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC, nil, { context, _, arguments in
+                let name = sqlite3_value_text(arguments?[0]).map { String(cString: $0) } ?? ""
+                sqlite3_result_text(context, SortName.key(for: name), -1, Database.transient)
+            }, nil, nil, nil)
     }
 
     deinit {

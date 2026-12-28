@@ -103,14 +103,14 @@ public actor LibraryStore {
 
     /// All distinct non-empty artist names shown by the library's Artists list for [grouping]
     /// (effective album artist by default, or track artist for artist-based groupings), excluding
-    /// compilations' synthetic Various artists group, in localized order.
+    /// compilations' synthetic Various artists group, in the order it lists them.
     public func allArtists(grouping: LibraryGrouping = .standard) throws -> [String] {
         let expression = grouping.fields.contains("artist") ? "artist" : Self.groupArtist
         return try open().query("""
             SELECT DISTINCT \(expression) AS name
             FROM songs
             WHERE effective_compilation = 0 AND name <> ''
-            ORDER BY name COLLATE LOCALIZED ASC, name ASC
+            ORDER BY sort_name(name) COLLATE LOCALIZED ASC, name ASC
             """).compactMap { $0.first ?? nil }
     }
 

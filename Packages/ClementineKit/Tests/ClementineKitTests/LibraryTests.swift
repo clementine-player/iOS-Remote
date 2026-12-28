@@ -251,6 +251,58 @@ struct LibraryTests {
             == ["zebra", "Été", "apple", "Apple"])
     }
 
+    @Test(arguments: [
+        ("The Beatles", "beatles, the"), ("A Tribe Called Quest", "tribe called quest, a"),
+        ("An Album", "album, an"), ("(The) Verve", "verve, the"), ("The The", "the, the"),
+        // Only whole words are articles.
+        ("Thelonious Monk", "thelonious monk"), ("A", "a"), ("a-ha", "aha"), ("Anthrax", "anthrax"),
+        ("...And Justice for All", "and justice for all"), ("AC/DC", "acdc"), ("!!!", ""),
+        // Without the spaces punctuation leaves.
+        ("? and the Mysterians", "and the mysterians"), ("! The Band", "band, the"), ("The - Beatles", "beatles, the"),
+        ("The !", "the"), ("( Unknown )", "unknown"),
+        ("Érik Satie", "érik satie"), ("Кино", "кино"), ("", " unknown"), (BrowseItem.variousArtists, " various"),
+    ])
+    func sortsNamesByWhatClementineDoes(_ name: String, _ key: String) {
+        #expect(SortName.key(for: name) == key)
+    }
+
+    @Test func listsNamesInClementinesOrder() throws {
+        let database = try Database(path: nil)
+        try database.execute("CREATE TABLE songs (artist TEXT, album TEXT, title TEXT, filename TEXT, disc INTEGER, track INTEGER)")
+        for name in ["The Zombies", "Thelonious Monk", "The Beatles", "Beck", "\"Weird Al\" Yankovic", "10cc",
+                     "A Tribe Called Quest", "Air", BrowseItem.variousArtists, "", "!!!", "? and the Mysterians", "Beach House"] {
+            try database.run("INSERT INTO songs VALUES (?, ?, 'Song', 'file:///song', 1, 1)", [.text(name), .text(name)])
+            try database.run("INSERT INTO songs VALUES ('Albums', ?, 'Song', 'file:///song', 1, 1)", [.text(name)])
+        }
+        let names = ["10cc", "Air", "? and the Mysterians", "Beach House", "The Beatles", "Beck", "Thelonious Monk", "A Tribe Called Quest",
+                     "\"Weird Al\" Yankovic", "The Zombies"]
+        for (sorting, artists) in [
+            (LibrarySorting.ascending, ["!!!", "", BrowseItem.variousArtists] + names),
+            (.descending, [BrowseItem.variousArtists] + names.reversed() + ["", "!!!"]),
+        ] {
+            let query = SongQuery(fields: ["artist", "album", "title"], sorting: sorting, table: "songs")
+            #expect(try query.items(in: database, level: 0, selection: []).map(\.value).filter { $0 != "Albums" } == artists)
+            // Their songs are in the order of the albums too.
+            #expect(try query.items(in: database, level: 2, selection: ["Albums"]).map(\.album)
+                .filter { $0 != BrowseItem.variousArtists } == artists.filter { $0 != BrowseItem.variousArtists })
+        }
+    }
+
+    @Test func listsSongsByDiscThenTrackThenURL() throws {
+        let database = try Database(path: nil)
+        try database.execute("""
+            CREATE TABLE songs (artist TEXT, album TEXT, title TEXT, filename TEXT, disc INTEGER, track INTEGER);
+            INSERT INTO songs VALUES ('A', 'B', 'first', 'file:///3', 1, 1), ('A', 'B', 'b', 'file:///2', -1, -1),
+                ('A', 'B', 'a', 'file:///1', 0, 0), ('A', 'B', 'c', 'file:///4', NULL, NULL),
+                ('A', 'B', 'disc 2', 'file:///0', 2, 1), ('A', 'B', 'second', 'file:///0', 1, 2);
+            """)
+        let songs = ["a", "b", "c", "first", "second", "disc 2"]
+        for (sorting, expected) in [(LibrarySorting.ascending, songs), (.descending, songs.reversed())] {
+            let query = SongQuery(fields: ["artist", "album", "title"], sorting: sorting, table: "songs")
+            #expect(try query.items(in: database, level: 2, selection: ["A", "B"]).map(\.value) == expected)
+        }
+    }
+
     /// Songs by album artist, and on compilations, as Clementine has them.
     private func compilationsLibrary() throws -> Database {
         let database = try Database(path: nil)
