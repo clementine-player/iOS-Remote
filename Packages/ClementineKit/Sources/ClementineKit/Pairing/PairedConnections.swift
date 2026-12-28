@@ -14,6 +14,13 @@ public enum PairedConnections {
         return store.withLock { $0 }.pairing(at: endpoint)?.newPsk()
     }
 
+    /// The key to connect with to the paired Clementine that calls itself `serverID`, wherever it
+    /// is, with a new identity each time; nil if this phone isn't paired with it.
+    static func psk(forServer serverID: String) -> Psk? {
+        guard TestingFeatures.enabled else { return nil }
+        return store.withLock { $0 }.pairing(for: serverID)?.newPsk()
+    }
+
     /// Server ids being re-keyed now, so that reconnecting doesn't start a second one.
     private static let rekeying = Mutex<Set<String>>([])
 

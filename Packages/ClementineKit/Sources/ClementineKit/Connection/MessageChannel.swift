@@ -18,7 +18,8 @@ public enum ChannelError: Error, Sendable {
     case timedOut
 }
 
-/// A TCP connection to Clementine carrying framed messages, in the clear or inside TLS.
+/// A TCP connection to Clementine carrying framed messages, in the clear or inside TLS. Inside TLS
+/// it can carry HTTP instead (see [EncryptedHTTP]).
 public final class MessageChannel: Sendable {
     public let endpoint: Endpoint
 
@@ -165,8 +166,12 @@ public final class MessageChannel: Sendable {
     }
 
     public func send(_ message: RemoteMessage, final: Bool = false) async throws {
+        try await send(bytes: try Framing.encode(message), final: final)
+    }
+
+    /// Sends `data` as it is.
+    func send(bytes data: Data, final: Bool = false) async throws {
         try Task.checkCancellation()
-        let data = try Framing.encode(message)
         // Use ContinuationWaiter so task cancellation cancels the socket and resumes immediately
         // without waiting on or racing NWConnection's completion callback.
         let waiter = ContinuationWaiter<Void>()
@@ -217,6 +222,24 @@ public final class MessageChannel: Sendable {
             Traffic.add(received: 4 + length)
         }
         return try Framing.decode(body)
+    }
+
+    /// Waits for whatever comes next inside TLS, at least a byte of it, as it is. Throws as
+    /// [receive] does.
+    func receiveBytes(timeout: Duration? = nil) async throws -> Data {
+        guard let tls else {
+            preconditionFailure("Only inside TLS")
+        }
+        var data = tls.takeAllPlaintext()
+        if data.isEmpty {
+            // The first byte, waiting for it if need be, and all that was decrypted with it.
+            data = try await read(1, timeout: timeout) + tls.takeAllPlaintext()
+        }
+        counters.withLock { $0.received += data.count }
+        if countsTraffic {
+            Traffic.add(received: data.count)
+        }
+        return data
     }
 
     /// Closes the connection; waiting receives and sends fail.
@@ -336,6 +359,10 @@ public final class MessageChannel: Sendable {
                 input = try await receive(
                     minimum: 1, maximum: Self.receiveSize, timeout: deadline.map { $0 - ContinuousClock.now })
             case .closed:
+                // What came last can arrive together with the close.
+                if let data = tls.takePlaintext(count) {
+                    return data
+                }
                 connection.cancel()
                 throw ChannelError.closed
             case .refused(let reason), .failed(let reason):

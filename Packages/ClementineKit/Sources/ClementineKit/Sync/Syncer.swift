@@ -547,6 +547,8 @@ public final class Syncer {
                 guard let syncSession else { return false }
                 return syncSession.status == .connected || syncSession.status == .downloadingData
             },
+            isEncrypted: { [weak syncSession] in syncSession?.encryption == .encrypted },
+            psk: { [serverID = syncing.serverID] in PairedConnections.psk(forServer: serverID) },
             timeout: timeout)
         defer { connection.invalidate() }
         do {

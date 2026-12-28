@@ -86,6 +86,14 @@ public enum SyncConnectionError: Error, Equatable, LocalizedError {
     case status(Int)
     /// The manifest pointed somewhere other than the computer Clementine is on.
     case notOnServer(String)
+    /// The connection is encrypted, but this phone no longer has the pairing that needs.
+    case notPaired
+    /// The encrypted connection to fetch a song over couldn't be made.
+    case encryptionFailed
+    /// The connection a song was coming over couldn't be made, or ended early.
+    case connectionLost
+    /// What answered didn't make sense as HTTP.
+    case badAnswer
 
     public var errorDescription: String? {
         switch self {
@@ -94,6 +102,10 @@ public enum SyncConnectionError: Error, Equatable, LocalizedError {
         case .rangeMismatch: "Clementine sent an unexpected Content-Range"
         case .status(let code): "Clementine answered \(code)"
         case .notOnServer(let url): "Not a download from the connected Clementine: \(url)"
+        case .notPaired: "Not paired with this Clementine"
+        case .encryptionFailed: "Couldn't make an encrypted connection to Clementine"
+        case .connectionLost: "The connection to Clementine was lost"
+        case .badAnswer: "Clementine sent an unexpected answer"
         }
     }
 }
@@ -166,6 +178,53 @@ private final class DownloadTransfer: @unchecked Sendable {
         self.etagURL = etagURL
         self.expectedOffset = expectedOffset
     }
+
+    /// Takes the start of Clementine's answer, and opens the file for what follows: to carry on
+    /// with it, or from the start. Throws if the answer isn't the song.
+    func begin(status: Int, header: (String) -> String?) throws {
+        statusCode = status
+        let etag = header("ETag")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if status == 206, expectedOffset > 0 {
+            // Verify Content-Range starts at expectedOffset before appending; a mismatched 206
+            // (or an unexpected 206 when no Range was sent) must fail instead of corrupting.
+            let contentRange = header("Content-Range")?.lowercased() ?? ""
+            guard contentRange.hasPrefix("bytes \(expectedOffset)-") else {
+                throw SyncConnectionError.rangeMismatch
+            }
+            let handle = try FileHandle(forWritingTo: destination)
+            try handle.seekToEnd()
+            file = handle
+        } else if status == 200 {
+            try FileManager.default.createDirectory(
+                at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? FileManager.default.removeItem(at: destination)
+            guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            file = try FileHandle(forWritingTo: destination)
+        } else {
+            throw SyncConnectionError.status(status)
+        }
+        Self.saveETag(etag, to: etagURL)
+    }
+
+    func write(_ data: Data) throws {
+        try file?.write(contentsOf: data)
+        receivedBytes += data.count
+    }
+
+    func close() {
+        try? file?.close()
+        file = nil
+    }
+
+    private static func saveETag(_ etag: String, to url: URL) {
+        if etag.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            try? Data(etag.utf8).write(to: url, options: .atomic)
+        }
+    }
 }
 
 private final class DownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
@@ -186,58 +245,19 @@ private final class DownloadDelegate: NSObject, URLSessionDataDelegate, @uncheck
         }
         let http = response as? HTTPURLResponse
         let status = http?.statusCode ?? 0
-        transfer.statusCode = status
-        let etag = http?.value(forHTTPHeaderField: "ETag")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-
-        if status == 206, transfer.expectedOffset > 0 {
-            // Verify Content-Range starts at expectedOffset before appending; a mismatched 206
-            // (or an unexpected 206 when no Range was sent) must fail instead of corrupting.
-            let contentRange = http?.value(forHTTPHeaderField: "Content-Range")?.lowercased() ?? ""
-            guard contentRange.hasPrefix("bytes \(transfer.expectedOffset)-") else {
-                transfer.writeError = SyncConnectionError.rangeMismatch
-                completionHandler(.cancel)
-                return
-            }
-            do {
-                let handle = try FileHandle(forWritingTo: transfer.destination)
-                try handle.seekToEnd()
-                transfer.file = handle
-                Self.saveETag(etag, to: transfer.etagURL)
-                completionHandler(.allow)
-            } catch {
-                transfer.writeError = error
-                completionHandler(.cancel)
-            }
-            return
+        do {
+            try transfer.begin(status: status) { http?.value(forHTTPHeaderField: $0) }
+            completionHandler(.allow)
+        } catch {
+            transfer.writeError = error
+            completionHandler(.cancel)
         }
-
-        if status == 200 {
-            do {
-                try FileManager.default.createDirectory(
-                    at: transfer.destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? FileManager.default.removeItem(at: transfer.destination)
-                guard FileManager.default.createFile(atPath: transfer.destination.path, contents: nil) else {
-                    throw CocoaError(.fileWriteUnknown)
-                }
-                transfer.file = try FileHandle(forWritingTo: transfer.destination)
-                Self.saveETag(etag, to: transfer.etagURL)
-                completionHandler(.allow)
-            } catch {
-                transfer.writeError = error
-                completionHandler(.cancel)
-            }
-            return
-        }
-
-        transfer.writeError = SyncConnectionError.status(status)
-        completionHandler(.cancel)
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         guard let transfer = transfers.withLock({ $0[dataTask.taskIdentifier] }) else { return }
         do {
-            try transfer.file?.write(contentsOf: data)
-            transfer.receivedBytes += data.count
+            try transfer.write(data)
         } catch {
             transfer.writeError = error
             dataTask.cancel()
@@ -246,8 +266,7 @@ private final class DownloadDelegate: NSObject, URLSessionDataDelegate, @uncheck
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         guard let transfer = transfers.withLock({ $0.removeValue(forKey: task.taskIdentifier) }) else { return }
-        try? transfer.file?.close()
-        transfer.file = nil
+        transfer.close()
         if transfer.receivedBytes > 0 {
             Traffic.add(received: transfer.receivedBytes)
         }
@@ -277,14 +296,6 @@ private final class DownloadDelegate: NSObject, URLSessionDataDelegate, @uncheck
     ) {
         completionHandler(nil)
     }
-
-    private static func saveETag(_ etag: String, to url: URL) {
-        if etag.isEmpty {
-            try? FileManager.default.removeItem(at: url)
-        } else {
-            try? Data(etag.utf8).write(to: url, options: .atomic)
-        }
-    }
 }
 
 // URLSession retains its delegate strongly until invalidated; wrapping it in SessionBox ensures
@@ -312,7 +323,9 @@ private final class SessionBox: Sendable {
 
 /// The connected Clementine, for [SyncEngine]: manifests are asked for over the session's
 /// connection ([send], answered through [manifests]), and songs are fetched from its HTTP server,
-/// on the same address and port ([server]), as the renderer does.
+/// on the same address and port ([server]), as the renderer does. When that connection is encrypted
+/// ([isEncrypted]), songs are fetched inside TLS too, with [psk]: Clementine refuses them in the
+/// clear.
 public struct ClementineSyncConnection: SyncConnection {
     /// Resolving a big artist or playlist takes Clementine a moment.
     public static let manifestTimeout = Duration.seconds(60)
@@ -322,6 +335,8 @@ public struct ClementineSyncConnection: SyncConnection {
     private let send: @MainActor @Sendable (RemoteMessage) -> Void
     private let server: @MainActor @Sendable () -> Endpoint?
     private let isConnected: @MainActor @Sendable () -> Bool
+    private let isEncrypted: @MainActor @Sendable () -> Bool
+    private let psk: @Sendable () -> Psk?
     private let timeout: Duration
     private let box = SessionBox()
 
@@ -329,6 +344,8 @@ public struct ClementineSyncConnection: SyncConnection {
         serverID: String, manifests: SyncManifests, send: @escaping @MainActor @Sendable (RemoteMessage) -> Void,
         server: @escaping @MainActor @Sendable () -> Endpoint?,
         isConnected: @escaping @MainActor @Sendable () -> Bool = { true },
+        isEncrypted: @escaping @MainActor @Sendable () -> Bool = { false },
+        psk: @escaping @Sendable () -> Psk? = { nil },
         timeout: Duration = Self.manifestTimeout
     ) {
         self.serverID = serverID
@@ -336,6 +353,8 @@ public struct ClementineSyncConnection: SyncConnection {
         self.send = send
         self.server = server
         self.isConnected = isConnected
+        self.isEncrypted = isEncrypted
+        self.psk = psk
         self.timeout = timeout
     }
 
@@ -365,28 +384,34 @@ public struct ClementineSyncConnection: SyncConnection {
 
     public func download(_ path: String, to file: URL) async throws {
         let server = server
-        let resolved = await MainActor.run { () -> (connected: Bool, url: URL?) in
+        let isEncrypted = isEncrypted
+        let resolved = await MainActor.run { () -> (endpoint: Endpoint?, encrypted: Bool, url: URL?) in
             let endpoint = server()
-            return (endpoint != nil, Self.resolveOnServer(path, on: endpoint))
+            return (endpoint, isEncrypted(), Self.resolveOnServer(path, on: endpoint))
         }
-        guard resolved.connected else { throw SyncConnectionError.notConnected }
+        guard let endpoint = resolved.endpoint else { throw SyncConnectionError.notConnected }
         guard let url = resolved.url else { throw SyncConnectionError.notOnServer(path) }
+        let encryptedHost = resolved.encrypted ? endpoint.host : nil
         let etagURL = file.appendingPathExtension("etag")
         do {
-            try await downloadOnce(url: url, to: file, etagURL: etagURL, allowResume: true)
+            try await downloadOnce(url: url, encryptedHost: encryptedHost, to: file, etagURL: etagURL, allowResume: true)
             try? FileManager.default.removeItem(at: etagURL)
         } catch SyncConnectionError.status(416), SyncConnectionError.rangeMismatch {
             // Partial offset or ETag is stale; discard the partial file and retry from byte 0.
             try? FileManager.default.removeItem(at: file)
             try? FileManager.default.removeItem(at: etagURL)
-            try await downloadOnce(url: url, to: file, etagURL: etagURL, allowResume: false)
+            try await downloadOnce(url: url, encryptedHost: encryptedHost, to: file, etagURL: etagURL, allowResume: false)
             try? FileManager.default.removeItem(at: etagURL)
         }
     }
 
-    private func downloadOnce(url: URL, to file: URL, etagURL: URL, allowResume: Bool) async throws {
+    /// Fetches `url` once: inside TLS from `encryptedHost`, if there is one, and in the clear
+    /// otherwise.
+    private func downloadOnce(
+        url: URL, encryptedHost: String?, to file: URL, etagURL: URL, allowResume: Bool
+    ) async throws {
         try Task.checkCancellation()
-        var request = URLRequest(url: url)
+        var headers: [(name: String, value: String)] = []
         var offset: Int64 = 0
         // Only send Range when a matching non-empty ETag was saved so resumed bytes are
         // guaranteed to belong to the same version of the track.
@@ -397,11 +422,25 @@ public struct ClementineSyncConnection: SyncConnection {
            let etag = String(data: etagData, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
            !etag.isEmpty {
             offset = size
-            request.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range")
-            request.setValue(etag, forHTTPHeaderField: "If-Range")
+            headers = [("Range", "bytes=\(offset)-"), ("If-Range", etag)]
         }
 
         let transfer = DownloadTransfer(destination: file, etagURL: etagURL, expectedOffset: offset)
+        if let encryptedHost {
+            // Never in the clear instead: a paired Clementine isn't talked to that way.
+            guard let psk = psk() else { throw SyncConnectionError.notPaired }
+            defer { transfer.close() }
+            try await EncryptedHTTP.get(
+                url, host: encryptedHost, psk: psk, headers: headers,
+                onAnswer: { answer in try transfer.begin(status: answer.status, header: answer.header) },
+                onBody: transfer.write)
+            return
+        }
+
+        var request = URLRequest(url: url)
+        for header in headers {
+            request.setValue(header.value, forHTTPHeaderField: header.name)
+        }
         let task = box.session.dataTask(with: request)
         box.delegate.register(transfer, for: task.taskIdentifier)
         _ = try await withTaskCancellationHandler {
