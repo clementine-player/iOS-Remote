@@ -533,7 +533,12 @@ public final class Syncer {
         status.networkNotAllowed = false
         let engine = SyncEngine(
             store: store, folder: folder, supportedFormats: Renderer.formats,
-            progress: { [weak self] ruleID, now in await self?.show(now, for: ruleID) })
+            progress: { [weak self] ruleID, now in await self?.show(now, for: ruleID) },
+            // For Clementine to show the songs as they arrive.
+            songsKept: { [weak self, weak syncSession] in
+                guard let syncSession else { return }
+                await self?.reportState(to: syncSession)
+            })
         let connection = ClementineSyncConnection(
             serverID: syncing.serverID, manifests: activeManifests,
             send: { [weak syncSession] in syncSession?.send($0) },

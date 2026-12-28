@@ -48,37 +48,49 @@ public enum SyncError: Error, Equatable, LocalizedError {
 ///
 /// `supportedFormats` are the types the phone plays, as for streaming (`Renderer.formats`).
 /// `progress` hears how many of a rule's songs to download have been, before the first and after
-/// each one.
+/// each one. `songsKept` is called every `songsKeptInterval` or so while songs are downloading,
+/// after one is, with those so far in the store and in their rule. `clock` is the time that's
+/// measured by.
 public struct SyncEngine: Sendable {
     public let store: SyncStore
     /// The synced songs' folder, which songs' paths are relative to.
     public let folder: URL
     public let supportedFormats: [String]
     private let now: @Sendable () -> Date
+    private let clock: @Sendable () -> ContinuousClock.Instant
     private let progress: @Sendable (_ ruleID: Int64, SyncProgress) async -> Void
+    private let songsKept: @Sendable () async -> Void
+
+    static let songsKeptInterval: Duration = .seconds(5)
 
     public init(
         store: SyncStore, folder: URL, supportedFormats: [String],
         now: @escaping @Sendable () -> Date = { Date() },
-        progress: @escaping @Sendable (_ ruleID: Int64, SyncProgress) async -> Void = { _, _ in }
+        clock: @escaping @Sendable () -> ContinuousClock.Instant = { .now },
+        progress: @escaping @Sendable (_ ruleID: Int64, SyncProgress) async -> Void = { _, _ in },
+        songsKept: @escaping @Sendable () async -> Void = {}
     ) {
         self.store = store
         self.folder = folder
         self.supportedFormats = supportedFormats
         self.now = now
+        self.clock = clock
         self.progress = progress
+        self.songsKept = songsKept
     }
 
     public func sync(_ connection: some SyncConnection) async throws -> SyncResult {
         let serverID = connection.serverID
         var results: [Int64: RuleResult] = [:]
+        // When songsKept was last called, or the sync started.
+        var songsKeptAt = clock()
         for rule in try await store.rules(serverID: serverID) {
             try Task.checkCancellation()
             // A rule kept as it is has its songs once it has synced. The other policies refresh
             // on every sync for now; intervals and listening come later.
             if rule.refreshPolicy == .never, rule.lastSynced != nil { continue }
             do {
-                results[rule.id] = try await sync(rule, over: connection)
+                results[rule.id] = try await sync(rule, over: connection, songsKeptAt: &songsKeptAt)
             } catch is CancellationError {
                 throw CancellationError()
             } catch SyncConnectionError.notConnected {
@@ -130,7 +142,9 @@ public struct SyncEngine: Sendable {
         return removed
     }
 
-    private func sync(_ rule: SyncRule, over connection: some SyncConnection) async throws -> RuleResult {
+    private func sync(
+        _ rule: SyncRule, over connection: some SyncConnection, songsKeptAt: inout ContinuousClock.Instant
+    ) async throws -> RuleResult {
         let manifest = try await connection.manifest(request(for: rule))
         switch manifest.state {
         case .needsSetup: return .needsSetup(manifest.message)
@@ -166,16 +180,17 @@ public struct SyncEngine: Sendable {
                     try await store.putItem(have)
                 }
                 keys.append(item.itemKey)
+                if needsDownload, clock() - songsKeptAt >= Self.songsKeptInterval {
+                    if try await keepSoFar(keys, for: rule) {
+                        await songsKept()
+                    }
+                    songsKeptAt = clock()
+                }
             }
         } catch {
             // Keep the songs downloaded so far as well as those it had, so a sync cut short
-            // carries on next time rather than starting again, provided the rule still exists.
-            // Re-checking avoids foreign-key failures if Syncer.remove() deleted the rule.
-            if (try await store.rule(id: rule.id)) != nil {
-                var kept = try await store.ruleItems(ruleID: rule.id).map(\.itemKey)
-                kept += keys.filter { !kept.contains($0) }
-                try await store.setRuleItems(ruleID: rule.id, serverID: rule.serverID, itemKeys: kept)
-            }
+            // carries on next time rather than starting again.
+            _ = try await keepSoFar(keys, for: rule)
             throw error
         }
         // Guard against a concurrent Syncer.remove() deleting the rule before committing items.
@@ -187,6 +202,17 @@ public struct SyncEngine: Sendable {
         synced.lastSynced = now()
         try await store.updateRule(synced)
         return .synced(songs: keys.count, downloaded: downloaded, skipped: Int(manifest.skipped))
+    }
+
+    /// Adds `keys` to the songs `rule` had, part way through a sync. Returns whether the rule
+    /// still exists: re-checking avoids foreign-key failures if Syncer.remove() deleted it.
+    private func keepSoFar(_ keys: [String], for rule: SyncRule) async throws -> Bool {
+        guard (try await store.rule(id: rule.id)) != nil else { return false }
+        let had = try await store.ruleItems(ruleID: rule.id).map(\.itemKey)
+        let alreadyKept = Set(had)
+        try await store.setRuleItems(
+            ruleID: rule.id, serverID: rule.serverID, itemKeys: had + keys.filter { !alreadyKept.contains($0) })
+        return true
     }
 
     private func request(for rule: SyncRule) -> Pb_Remote_RequestSyncManifest {
