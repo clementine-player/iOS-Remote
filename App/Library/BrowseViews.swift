@@ -63,7 +63,7 @@ struct BrowseRows: View {
         }
     }
 
-    /// The items by their first letter, in letter order; "#" holds those that don't start with one.
+    /// The items by the first letter they're sorted by, in letter order; "#" holds those that don't start with one.
     private var sections: [(letter: String, rows: [(offset: Int, element: BrowseItem)])] {
         let grouped = Dictionary(grouping: level.items.enumerated()) { Self.letter(of: $0.element.value) }
         let letters = grouped.keys.sorted { first, second in
@@ -77,7 +77,7 @@ struct BrowseRows: View {
     }
 
     static func letter(of value: String) -> String {
-        let folded = value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+        let folded = SortName.key(for: value).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
         guard let first = folded.first, first.isLetter else { return "#" }
         return String(first).uppercased()
     }

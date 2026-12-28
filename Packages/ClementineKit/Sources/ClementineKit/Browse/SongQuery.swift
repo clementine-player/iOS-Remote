@@ -132,17 +132,25 @@ struct SongQuery {
         sql += isSongLevel ? ", track" : ", COUNT(DISTINCT(\(self.sql(fields[level + 1])))), COUNT(*)"
         sql += " FROM \(table)"
         sql += whereClause(selection)
-        // Names in order for the phone's language, whatever their case or accents (Database), then
-        // by their bytes, so names differing only in case are always in the same order.
-        // Various artists first, as Clementine lists them.
+        // Names in the order Clementine lists them (SortName), for the phone's language, whatever
+        // their case or accents (Database), then by their bytes, so names differing only in case
+        // are always in the same order.
         let field = self.sql(fields[level])
+        let order = sorting.rawValue
         if isSongLevel {
-            // Apply sorting.rawValue to every term; otherwise SQLite keeps album/disc ASC.
-            sql += " ORDER BY album COLLATE LOCALIZED \(sorting.rawValue), album \(sorting.rawValue), "
-                + "disc \(sorting.rawValue), track \(sorting.rawValue)"
+            // Apply the order to every term; otherwise SQLite keeps album/disc ASC. Clementine has
+            // 0, -1 or nothing for songs without a number, and sorts those with the same one by URL.
+            sql += " ORDER BY sort_name(album) COLLATE LOCALIZED \(order), album \(order), "
+                + "MAX(IFNULL(disc, 0), 0) \(order), MAX(IFNULL(track, 0), 0) \(order), filename \(order)"
+        } else if kind(ofLevel: level) == .year {
+            sql += " GROUP BY \(field) ORDER BY \(field) \(order)"
         } else {
-            sql += " GROUP BY \(field) ORDER BY (\(field)) IS char(1) DESC, "
-                + "\(field) COLLATE LOCALIZED \(sorting.rawValue), \(field) \(sorting.rawValue)"
+            sql += " GROUP BY \(field) ORDER BY "
+            if sorting == .descending {
+                // Various artists stays at the top.
+                sql += "(\(field)) IS char(1) DESC, "
+            }
+            sql += "sort_name(\(field)) COLLATE LOCALIZED \(order), \(field) \(order)"
         }
 
         return try database.query(sql, selection).map { row in
