@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import ClementineKit
 
@@ -166,6 +167,39 @@ struct SyncEngineTests {
         await progress.clear()
         _ = try await engine.sync(clementine)
         #expect(await progress.heard.isEmpty)
+    }
+
+    /// A clock that's moved by hand, and what was kept each time a sync said so.
+    final class SongsKept: Sendable {
+        private let start = ContinuousClock.now
+        private let elapsed = Mutex(Duration.zero)
+        private let heard = Mutex<[[String]]>([])
+
+        var now: ContinuousClock.Instant { start + elapsed.withLock { $0 } }
+        var kept: [[String]] { heard.withLock { $0 } }
+        func advance(by duration: Duration) { elapsed.withLock { $0 += duration } }
+        func hear(_ keys: [String]) { heard.withLock { $0.append(keys) } }
+    }
+
+    @Test func saysWhatItKeepsEveryFewSecondsWhileDownloading() async throws {
+        let playlist = try await rule("playlist/1")
+        await clementine.serve(
+            "playlist/1", [await song("a"), await song("b"), await song("c"), await song("d"), await song("e")])
+        let songsKept = SongsKept()
+        let engine = SyncEngine(
+            store: store, folder: folder, supportedFormats: ["audio/flac"],
+            clock: { songsKept.now },
+            // Each song takes two seconds.
+            progress: { _, progress in if progress.done > 0 { songsKept.advance(by: .seconds(2)) } },
+            songsKept: { [store] in
+                songsKept.hear(((try? await store.ruleItems(ruleID: playlist)) ?? []).map(\.itemKey))
+            })
+
+        _ = try await engine.sync(clementine)
+
+        // After six seconds; the last two songs take four.
+        #expect(songsKept.kept == [["a", "b", "c"]])
+        #expect(try await store.ruleItems(ruleID: playlist).map(\.itemKey) == ["a", "b", "c", "d", "e"])
     }
 
     @Test func keepsASongAPlaylistHasTwiceOnce() async throws {
