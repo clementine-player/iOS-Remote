@@ -101,6 +101,15 @@ final class TlsSession: Sendable {
         }
     }
 
+    /// Everything decrypted and not yet taken.
+    func takeAllPlaintext() -> Data {
+        state.withLock { state in
+            let taken = state.plaintext
+            state.plaintext = Data()
+            return taken
+        }
+    }
+
     /// Encrypts [data], passing [send] what to send for it.
     func write(_ data: Data, send: (Data) -> Void) -> Status {
         state.withLock { state in
