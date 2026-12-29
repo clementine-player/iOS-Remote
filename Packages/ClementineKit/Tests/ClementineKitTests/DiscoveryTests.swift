@@ -10,7 +10,12 @@ struct DiscoveryTests {
 
     @Test func findsAClementineThatAnnouncesItself() async throws {
         let name = "Test Clementine \(UUID().uuidString.prefix(8))"
-        let listener = try NWListener(using: .tcp, on: .any)
+        // IPv4 only: a listener for both families binds [::], which fails on a host with no IPv6 at
+        // all (such as a Linux container running the simulator under x86Sim), and is then never
+        // announced. The test checks for an IPv4 address anyway.
+        let parameters = NWParameters.tcp
+        (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .v4
+        let listener = try NWListener(using: parameters, on: .any)
         listener.service = NWListener.Service(name: name, type: ServiceBrowser.serviceType)
         listener.newConnectionHandler = { $0.cancel() }
         listener.start(queue: .main)
