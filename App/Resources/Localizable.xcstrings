@@ -374,6 +374,12 @@
             "state" : "translated",
             "value" : "Идентификация %@ изменилась"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identiteten för %@ har ändrats"
+          }
         }
       }
     },
@@ -607,6 +613,24 @@
                 "stringUnit" : {
                   "state" : "translated",
                   "value" : "%lld artists"
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artist"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld artister"
                 }
               }
             }
@@ -2666,6 +2690,24 @@
               }
             }
           }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld år"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld år"
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -2798,6 +2840,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ответил другой Clementine, поэтому ничего не было сопряжено. Отсканируйте код снова, при этом устройство должно быть в той же сети Wi-Fi, что и компьютер, на котором показан код."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En annan dator med Clementine svarade. Ingen parkoppling gjordes. Kontrollera att enheten är ansluten till samma wifi-nätverk som datorn där koden visas och skanna sedan koden igen."
           }
         }
       }
@@ -3113,7 +3161,15 @@
       }
     },
     "Add to the current playlist" : {
-      "comment" : "A choice under When I tap a song: adds just that song to the current playlist. The same in the Android app."
+      "comment" : "A choice under When I tap a song: adds just that song to the current playlist. The same in the Android app.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägg till i den aktuella spellistan"
+          }
+        }
+      }
     },
     "Added to the playlist" : {
       "localizations" : {
@@ -3290,10 +3346,26 @@
       }
     },
     "Adds just that song, and plays it if nothing is playing." : {
-      "comment" : "Under Add to the current playlist, in Settings. The same in the Android app."
+      "comment" : "Under Add to the current playlist, in Settings. The same in the Android app.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägger bara till den låt du trycker på. Om inget spelas startar uppspelningen av låten."
+          }
+        }
+      }
     },
     "Adds the song and the ones after it to the current playlist, and plays it." : {
-      "comment" : "Under Play from here in the current playlist, in Settings. The same in the Android app."
+      "comment" : "Under Play from here in the current playlist, in Settings. The same in the Android app.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lägger till låten och de följande låtarna i den aktuella spellistan och börjar spela från den låt du tryckte på."
+          }
+        }
+      }
     },
     "Adds to the playlist selected in the queue. Touch and hold to pick another." : {
       "localizations" : {
@@ -6333,7 +6405,15 @@
       }
     },
     "Clementine Remote isn't allowed to use the camera. Allow it in this app's settings to scan the code, or type the words instead." : {
-      "comment" : "On the screen showing the camera, when this app isn't allowed to use it."
+      "comment" : "On the screen showing the camera, when this app isn't allowed to use it.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine Remote har inte behörighet att använda kameran. Ge appen behörighet i appinställningarna för att skanna koden eller skriv in orden i stället."
+          }
+        }
+      }
     },
     "Clementine Remote on your iPhone connects to Clementine for this watch. Keep your iPhone nearby." : {
       "comment" : "On the Apple Watch, under \"Can't reach your iPhone\".",
@@ -6543,6 +6623,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clementine не принял этот код. Проверьте слова или покажите новый код в его настройках сетевого удалённого управления: каждый код действует один раз и в течение 10 минут."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine godtog inte koden. Kontrollera orden eller ta fram en ny kod under Nätverksfjärrkontroll i Clementines inställningar. Varje kod gäller i 10 minuter och kan bara användas en gång."
           }
         }
       }
@@ -7275,6 +7361,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Clementine отказался выполнить сопряжение. Покажите новый код в его настройках сетевого удалённого управления и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine nekade parkopplingen. Ta fram en ny kod under Nätverksfjärrkontroll i Clementines inställningar och försök igen."
           }
         }
       }
@@ -8882,7 +8974,15 @@
       }
     },
     "Couldn't download the library" : {
-      "comment" : "Shown in place of the library when downloading it from Clementine failed. Why follows, then how to try again."
+      "comment" : "Shown in place of the library when downloading it from Clementine failed. Why follows, then how to try again.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att hämta musikbiblioteket"
+          }
+        }
+      }
     },
     "Couldn't download the library: %@" : {
       "localizations" : {
@@ -8966,7 +9066,15 @@
       }
     },
     "Couldn't pair" : {
-      "comment" : "Title of the message shown when pairing didn't work."
+      "comment" : "Title of the message shown when pairing didn't work.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att parkoppla"
+          }
+        }
+      }
     },
     "Couldn't reach Clementine" : {
       "localizations" : {
@@ -9141,7 +9249,15 @@
       }
     },
     "Couldn't reach Clementine at %@. Check that it's running, and that this device is on the same Wi-Fi." : {
-      "comment" : "Pairing didn't work: nothing answered. The placeholder is the address, such as 192.168.1.20."
+      "comment" : "Pairing didn't work: nothing answered. The placeholder is the address, such as 192.168.1.20.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det gick inte att nå Clementine på %@. Kontrollera att Clementine körs och att den här enheten är ansluten till samma wifi-nätverk som datorn."
+          }
+        }
+      }
     },
     "Couldn't reach Clementine on %@." : {
       "comment" : "On the Apple Watch, under \"Not connected\". The placeholder is Clementine's computer.",
@@ -12826,7 +12942,15 @@
       }
     },
     "Each box takes one word. Press space to go to the next box, or paste all eight words." : {
-      "comment" : "Under the boxes the pairing words are typed into."
+      "comment" : "Under the boxes the pairing words are typed into.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv ett ord i varje ruta. Tryck på mellanslag för att gå till nästa ruta eller klistra in alla åtta orden på en gång."
+          }
+        }
+      }
     },
     "Encrypted" : {
       "comment" : "Shown with a padlock on the connection sheet when the connection to Clementine is encrypted.",
@@ -12835,6 +12959,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Шифровано"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Krypterad"
           }
         }
       }
@@ -17025,6 +17155,12 @@
             "state" : "translated",
             "value" : "Не шифровано"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Okrypterad"
+          }
         }
       }
     },
@@ -17075,7 +17211,15 @@
       }
     },
     "Not now" : {
-      "comment" : "Button: close the message without pairing again."
+      "comment" : "Button: close the message without pairing again.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inte nu"
+          }
+        }
+      }
     },
     "Not showing up? Check that its network remote is turned on, or enter its address below." : {
       "localizations" : {
@@ -17382,7 +17526,15 @@
       }
     },
     "Only do this if Clementine on %@ asked you to pair again." : {
-      "comment" : "Second paragraph of the same question. The placeholder is the computer's name or address."
+      "comment" : "Second paragraph of the same question. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gör bara detta om Clementine på %@ har bett dig att parkoppla igen."
+          }
+        }
+      }
     },
     "Only on Wi-Fi" : {
       "extractionState" : "stale",
@@ -18038,7 +18190,15 @@
       }
     },
     "Others on your network can see what's sent. Pair with %@ to encrypt it." : {
-      "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can encrypt once this device pairs with it. The placeholder is the computer's name or address."
+      "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can encrypt once this device pairs with it. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andra i nätverket kan se vad som skickas. Parkoppla med %@ för att kryptera anslutningen."
+          }
+        }
+      }
     },
     "Pair" : {
       "comment" : "Button: pair with Clementine.",
@@ -18047,6 +18207,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сопряжение"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkoppla"
           }
         }
       }
@@ -18059,6 +18225,12 @@
             "state" : "translated",
             "value" : "Повторное сопряжение"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkoppla igen"
+          }
         }
       }
     },
@@ -18069,6 +18241,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сопряжение с %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkoppla med %@"
           }
         }
       }
@@ -18081,14 +18259,36 @@
             "state" : "translated",
             "value" : "Повторное сопряжение с %@"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkoppla med %@ igen"
+          }
         }
       }
     },
     "Pair with Clementine at %@?" : {
-      "comment" : "Title of the question asked after scanning Clementine's pairing code. The placeholder is the address, such as 192.168.1.20."
+      "comment" : "Title of the question asked after scanning Clementine's pairing code. The placeholder is the address, such as 192.168.1.20.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vill du parkoppla med Clementine på %@?"
+          }
+        }
+      }
     },
     "Paired with %@. Nothing else on your network can read or change what's sent." : {
-      "comment" : "Under \"Encrypted\" on the connection sheet. The placeholder is the computer's name or address."
+      "comment" : "Under \"Encrypted\" on the connection sheet. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkopplad med %@. Ingen annan i nätverket kan läsa eller ändra det som skickas."
+          }
+        }
+      }
     },
     "Pairing code" : {
       "comment" : "Heading over the eight boxes the pairing words are typed into.",
@@ -18097,6 +18297,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Код сопряжения"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkopplingskod"
           }
         }
       }
@@ -18108,6 +18314,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Сопряжение с Clementine"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parkopplar med Clementine"
           }
         }
       }
@@ -18330,6 +18542,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Телефон"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefon"
           }
         }
       }
@@ -18777,11 +18995,25 @@
             "state" : "translated",
             "value" : "Играть отсюда"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spela härifrån"
+          }
         }
       }
     },
     "Play from here in the current playlist" : {
-      "comment" : "A choice under When I tap a song: adds the song and the ones after it to the current playlist, and plays it. The same in the Android app."
+      "comment" : "A choice under When I tap a song: adds the song and the ones after it to the current playlist, and plays it. The same in the Android app.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spela härifrån i den aktuella spellistan"
+          }
+        }
+      }
     },
     "Play next" : {
       "localizations" : {
@@ -19877,7 +20109,15 @@
       }
     },
     "Plays the song and the ones after it, in a playlist just for this phone. Each tap replaces what's in that playlist." : {
-      "comment" : "Under Play from here, in Settings. The same in the Android app."
+      "comment" : "Under Play from here, in Settings. The same in the Android app.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spelar låten och de följande låtarna i en egen spellista för den här telefonen. Varje gång du trycker på en låt ersätts innehållet i spellistan."
+          }
+        }
+      }
     },
     "Please update Clementine. You need Clementine %@ or later." : {
       "localizations" : {
@@ -20022,7 +20262,15 @@
       }
     },
     "Point the camera at the code in Clementine's Network Remote settings, under Pair a device." : {
-      "comment" : "On the screen showing the camera: what to point it at."
+      "comment" : "On the screen showing the camera: what to point it at.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rikta kameran mot koden för att parkoppla en enhet. Du hittar den under Nätverksfjärrkontroll i Clementines inställningar."
+          }
+        }
+      }
     },
     "Port" : {
       "localizations" : {
@@ -20448,7 +20696,15 @@
       }
     },
     "Pull down to try again." : {
-      "comment" : "Shown when downloading the library failed: pulling the screen down downloads it again."
+      "comment" : "Shown when downloading the library failed: pulling the screen down downloads it again.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dra nedåt för att försöka igen."
+          }
+        }
+      }
     },
     "Queue" : {
       "localizations" : {
@@ -20497,7 +20753,15 @@
       }
     },
     "Quickest and safest: scan the code in Clementine's Network Remote settings." : {
-      "comment" : "On the connect screen, beside a QR code icon and above the button that opens the camera: how to pair."
+      "comment" : "On the connect screen, beside a QR code icon and above the button that opens the camera: how to pair.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det går snabbast och är säkrast att skanna koden under Nätverksfjärrkontroll i Clementines inställningar."
+          }
+        }
+      }
     },
     "Rate %@ stars" : {
       "localizations" : {
@@ -21716,6 +21980,12 @@
             "state" : "translated",
             "value" : "Удалить %@? Его песни будут удалены с этого телефона, если только они не входят в что-то другое, что вы храните."
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vill du ta bort %@ från telefonen? Låtarna tas bort från telefonen om de inte också ingår i något annat som du har sparat här."
+          }
         }
       }
     },
@@ -21961,6 +22231,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Удалено из %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borttagen från %@"
           }
         }
       }
@@ -22489,6 +22765,12 @@
             "state" : "translated",
             "value" : "Заменить"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ersätt"
+          }
         }
       }
     },
@@ -22705,7 +22987,15 @@
       }
     },
     "Replace this device's pairing with %@?" : {
-      "comment" : "Title of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address."
+      "comment" : "Title of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vill du ersätta den här enhetens parkoppling med %@?"
+          }
+        }
+      }
     },
     "Save a playlist's songs in a folder named after it." : {
       "localizations" : {
@@ -22795,6 +23085,12 @@
             "state" : "translated",
             "value" : "Сканировать код Clementine"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanna koden i Clementine"
+          }
         }
       }
     },
@@ -22806,11 +23102,25 @@
             "state" : "translated",
             "value" : "Сканировать код"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanna koden"
+          }
         }
       }
     },
     "Scan the code instead" : {
-      "comment" : "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code."
+      "comment" : "Button on the sheet where the pairing words are typed: opens the camera, to scan Clementine's code.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skanna koden i stället"
+          }
+        }
+      }
     },
     "Search" : {
       "localizations" : {
@@ -23908,6 +24218,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Показывать кнопку добавления песен в избранное."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visa en knapp för att gilla låtar på Last.fm."
           }
         }
       }
@@ -26427,7 +26743,15 @@
       }
     },
     "That isn't a Clementine pairing code. Point the camera at the code in Clementine's Network Remote settings." : {
-      "comment" : "On the screen showing the camera: the camera saw a QR code, but not one of Clementine's pairing codes."
+      "comment" : "On the screen showing the camera: the camera saw a QR code, but not one of Clementine's pairing codes.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det här är ingen parkopplingskod för Clementine. Rikta kameran mot koden under Nätverksfjärrkontroll i Clementines inställningar."
+          }
+        }
+      }
     },
     "That isn't a valid code" : {
       "localizations" : {
@@ -26933,10 +27257,26 @@
       }
     },
     "This device has no camera to scan the code with. Type the words instead." : {
-      "comment" : "No camera to scan Clementine's code with."
+      "comment" : "No camera to scan Clementine's code with.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här enheten saknar kamera. Skriv in orden i stället."
+          }
+        }
+      }
     },
     "This device is already paired with %@. If you pair again from this code, the old pairing stops working." : {
-      "comment" : "Text of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address."
+      "comment" : "Text of the question asked after scanning the pairing code of a Clementine this device is already paired with. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här enheten är redan parkopplad med %@. Om du parkopplar på nytt med den här koden slutar den tidigare parkopplingen att fungera."
+          }
+        }
+      }
     },
     "This device was removed from %@'s paired devices. To use %@ from this device again, pair it again." : {
       "comment" : "Text of the same message. The placeholder is the computer's name or address.",
@@ -26946,11 +27286,25 @@
             "state" : "new",
             "value" : "This device was removed from %1$@'s paired devices. To use %2$@ from this device again, pair it again."
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här enheten har tagits bort från listan över parkopplade enheter på %1$@. Parkoppla igen om du vill styra %2$@ från den här enheten."
+          }
         }
       }
     },
     "This isn't a pairing code this version of the app can use. Scan the code in Clementine's Network Remote settings again." : {
-      "comment" : "Something that isn't a pairing code Clementine made was opened as one."
+      "comment" : "Something that isn't a pairing code Clementine made was opened as one.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här versionen av appen kan inte använda parkopplingskoden. Gå till Nätverksfjärrkontroll i Clementines inställningar och skanna koden igen."
+          }
+        }
+      }
     },
     "This isn't the %@ this device paired with. If you reinstalled Clementine on %@, pair again." : {
       "comment" : "Text of the same message. The placeholder is the computer's name or address.",
@@ -26959,6 +27313,12 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "This isn't the %1$@ this device paired with. If you reinstalled Clementine on %2$@, pair again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clementine på %1$@ har inte samma identitet som vid parkopplingen. Om du har installerat om Clementine på %2$@ behöver du parkoppla igen."
           }
         }
       }
@@ -27278,7 +27638,15 @@
       }
     },
     "This version of Clementine can't encrypt the connection. Update Clementine on %@ to encrypt it." : {
-      "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can't encrypt. The placeholder is the computer's name or address."
+      "comment" : "Under \"Not encrypted\" on the connection sheet, when Clementine can't encrypt. The placeholder is the computer's name or address.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den här versionen av Clementine kan inte kryptera anslutningen. Uppdatera Clementine på %@ för att kunna använda kryptering."
+          }
+        }
+      }
     },
     "Too many wrong auth codes" : {
       "localizations" : {
@@ -27734,7 +28102,15 @@
       }
     },
     "Type the eight words shown in Clementine's Network Remote settings, under Pair a device." : {
-      "comment" : "Text of the sheet where the pairing words are typed."
+      "comment" : "Text of the sheet where the pairing words are typed.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv in de åtta orden för att parkoppla en enhet. Du hittar dem under Nätverksfjärrkontroll i Clementines inställningar."
+          }
+        }
+      }
     },
     "Type the words" : {
       "comment" : "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows.",
@@ -27744,11 +28120,25 @@
             "state" : "translated",
             "value" : "Типы слов"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv in orden"
+          }
         }
       }
     },
     "Type the words shown in Clementine's Network Remote settings, or scan its code with your camera." : {
-      "comment" : "Text of the same sheet."
+      "comment" : "Text of the same sheet.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv in orden som visas under Nätverksfjärrkontroll i Clementines inställningar eller skanna koden med kameran."
+          }
+        }
+      }
     },
     "Unknown" : {
       "localizations" : {
@@ -27923,6 +28313,12 @@
             "state" : "translated",
             "value" : "Обновлять сохранённую музыку в фоновом режиме"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdatera sparad musik i bakgrunden"
+          }
         }
       }
     },
@@ -27980,6 +28376,12 @@
             "state" : "translated",
             "value" : "Обновлено %@"
           }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdaterades %@"
+          }
         }
       }
     },
@@ -27990,6 +28392,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Обновлено только что"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uppdaterades nyss"
           }
         }
       }
@@ -28493,7 +28901,15 @@
       }
     },
     "When I tap a song" : {
-      "comment" : "A setting: what tapping a song in the library or search results does. Its choices follow. The same in the Android app."
+      "comment" : "A setting: what tapping a song in the library or search results does. Its choices follow. The same in the Android app.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "När jag trycker på en låt"
+          }
+        }
+      }
     },
     "While connected to Clementine." : {
       "localizations" : {
@@ -28548,7 +28964,15 @@
       }
     },
     "While the phone is charging, on a network Download over allows, music set to Every time I connect is updated from the last Clementine you connected to, if it's on. Changes made to it in Clementine come sooner, charging or not." : {
-      "comment" : "Under the switch above. \"Every time I connect\" is the choice in the Keep on this phone sheet."
+      "comment" : "Under the switch above. \"Every time I connect\" is the choice in the Keep on this phone sheet.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Musik med inställningen ”Varje gång jag ansluter” uppdateras medan telefonen laddas. Det kräver att nätverket är tillåtet under ”Hämta via” och att Clementine körs på den dator du senast anslöt till. Ändringar du gör i Clementine överförs snabbare, även när telefonen inte laddas."
+          }
+        }
+      }
     },
     "Wi-Fi and mobile data, not in Low Data Mode" : {
       "comment" : "A choice under Download over: Wi-Fi, and mobile data unless Low Data Mode is on.",
@@ -28637,6 +29061,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Слово %lld"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ord %lld"
           }
         }
       }
@@ -28808,7 +29238,15 @@
       }
     },
     "You scanned a pairing code. Pair only if it came from Clementine on your own computer." : {
-      "comment" : "Text of the question asked after scanning Clementine's pairing code."
+      "comment" : "Text of the question asked after scanning Clementine's pairing code.",
+      "localizations" : {
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har skannat en parkopplingskod. Fortsätt bara om koden kommer från Clementine på din egen dator."
+          }
+        }
+      }
     },
     "Your library isn't on this phone yet. Download it from Clementine to browse it here." : {
       "extractionState" : "stale",
