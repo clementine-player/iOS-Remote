@@ -1,19 +1,25 @@
 # Builds OpenSSL for the app's TLS connection to Clementine (scripts/build-openssl.sh).
 #
 # On a pull request that changes the build, it checks that it builds, and keeps the zipped
-# xcframework as an artifact. Run by hand on main (Actions → openssl → Run workflow), it publishes
-# the build as a GitHub release, such as openssl-4.1.1-1: Packages/ClementineKit/Package.swift
-# points at that release's zip, with the checksum the run prints.
+# xcframework, unsigned, as an artifact. Run by hand on main (Actions → openssl → Run workflow),
+# it also signs the build (scripts/sign-openssl.sh) and publishes it as a GitHub release, such as
+# openssl-4.1.1-2. The run's summary has the two lines to change in
+# Packages/ClementineKit/Package.swift to use it.
+#
+# The certificate is in the openssl-signing environment, which only main can use, once a reviewer
+# approves the run (see "OpenSSL" in RELEASING.md).
 name: openssl
 on:
   pull_request:
     paths:
       - scripts/build-openssl.sh
+      - scripts/sign-openssl.sh
+      - scripts/openssl-PrivacyInfo.xcprivacy
       - .github/workflows/openssl.yml
   workflow_dispatch:
     inputs:
       release:
-        description: "Publish as this release, such as openssl-4.1.1-1"
+        description: "Publish as this release, such as openssl-4.1.1-2"
         required: true
 
 permissions:
@@ -28,10 +34,6 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - name: Build OpenSSL
         run: scripts/build-openssl.sh
-      - name: Show the checksum
-        run: |
-          checksum=$(cat build/openssl/OpenSSL.xcframework.zip.checksum)
-          echo "::notice::OpenSSL.xcframework.zip checksum $checksum"
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: OpenSSL.xcframework
@@ -39,16 +41,76 @@ jobs:
             build/openssl/OpenSSL.xcframework.zip
             build/openssl/OpenSSL.xcframework.zip.checksum
 
-  publish:
+  sign:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
+    runs-on: xcode-27
+    environment: openssl-signing
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: OpenSSL.xcframework
+          path: build/openssl
+      - name: Sign
+        env:
+          CERTIFICATE: ${{ secrets.SIGNING_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.SIGNING_CERTIFICATE_PASSWORD }}
+          WWDR_SHA256: dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f
+        run: |
+          if [ -z "$CERTIFICATE" ] || [ -z "$CERTIFICATE_PASSWORD" ]; then
+            echo "::error::The openssl-signing environment has no certificate: see OpenSSL in RELEASING.md."
+            exit 1
+          fi
+          # A keychain of its own, gone when this step ends, and the files only for this user.
+          umask 077
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          p12="$RUNNER_TEMP/certificate.p12"
+          keychain_password=$(uuidgen)
+          trap 'rm -f "$p12"; security delete-keychain "$keychain" || true' EXIT
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$CERTIFICATE" | base64 --decode > "$p12"
+          security import "$p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -f pkcs12 -T /usr/bin/codesign
+          rm -f "$p12"
+          unset CERTIFICATE CERTIFICATE_PASSWORD
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          # Apple's certificate that issued it, for the signature's chain.
+          wwdr="$RUNNER_TEMP/wwdr.cer"
+          curl --fail --silent --show-error --proto '=https' --retry 3 --output "$wwdr" \
+            https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          echo "$WWDR_SHA256  $wwdr" | shasum -a 256 -c -
+          security import "$wwdr" -k "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          umask 022 # the zip keeps the files' permissions
+          SIGN_KEYCHAIN="$keychain" scripts/sign-openssl.sh
+      # What's in the zip, without the keychain: signed by the app's own team, all the way up to
+      # Apple.
+      - name: Check the signature
+        run: |
+          team=$(sed -n 's/^ *DEVELOPMENT_TEAM *= *//p' Config/Signing.xcconfig | head -n 1)
+          [ -n "$team" ] || { echo "::error::No DEVELOPMENT_TEAM in Config/Signing.xcconfig"; exit 1; }
+          unzip -q build/openssl/OpenSSL.xcframework.zip -d "$RUNNER_TEMP/check"
+          codesign --verify --strict --verbose=2 \
+            -R="anchor apple generic and certificate leaf[subject.OU] = \"$team\"" \
+            "$RUNNER_TEMP/check/OpenSSL.xcframework"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: OpenSSL.xcframework-signed
+          path: |
+            build/openssl/OpenSSL.xcframework.zip
+            build/openssl/OpenSSL.xcframework.zip.checksum
+
+  publish:
+    needs: sign
     runs-on: ubuntu-latest
     permissions:
       contents: write # for the release
     steps:
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: OpenSSL.xcframework
+          name: OpenSSL.xcframework-signed
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,5 +119,12 @@ jobs:
           checksum=$(cat OpenSSL.xcframework.zip.checksum)
           gh release create "$RELEASE" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --latest=false --title "$RELEASE" \
-            --notes "OpenSSL for the app's TLS connection to Clementine, built by scripts/build-openssl.sh at $GITHUB_SHA. Checksum for Package.swift: $checksum" \
+            --notes "OpenSSL for the app's TLS connection to Clementine, built by scripts/build-openssl.sh at $GITHUB_SHA, and signed. Checksum for Package.swift: $checksum" \
             OpenSSL.xcframework.zip
+          {
+            echo "Published $RELEASE. To use it, change these in \`Packages/ClementineKit/Package.swift\`:"
+            echo '```swift'
+            echo "url: \"https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE/OpenSSL.xcframework.zip\","
+            echo "checksum: \"$checksum\""
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
