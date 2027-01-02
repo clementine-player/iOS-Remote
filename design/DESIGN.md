@@ -105,7 +105,7 @@ Shown at launch and whenever the app is not connected. From the redesign's Conne
   Settings and "On this phone" stay enabled and undimmed.
 - **Pair with *name* sheet:** a bottom sheet with Cancel, "Pair with *name*" (or "Pair with *name*
   again"), instructions ("Open Tools → Preferences → Network Remote on that computer, and look
-  under Pair a device.", preceded by "Clementine on *name* only connects to paired devices." when
+  under Pair a device.", preceded by "*name* only connects to paired devices." when
   opened because Clementine refused an unpaired device), and a card with **Scan the code** and
   **Type the words** (which opens the eight-word entry sheet). Opened directly when Clementine only
   allows paired devices, from **Pair again** in the "identity has changed" and "Removed from…"

@@ -619,13 +619,6 @@ final class AppModel {
         return link.hosts[0]
     }
 
-    /// What to call the Clementine at `host`: its network name, if it was last connected to there,
-    /// or else the address.
-    func name(of host: String) -> String {
-        let name = settings.lastServerName
-        return !name.isEmpty && settings.lastHost == host ? name : host
-    }
-
     /// Clementine says it removed this phone from its paired devices. Only believed over this
     /// phone's own pairing, which only that Clementine can answer: then the secret is forgotten.
     private func deviceForgotten() {
@@ -946,6 +939,15 @@ enum PairingPrompt: Equatable, Identifiable {
         case .choose, .words: .sheet
         case .scanning: .cover
         case .fromLink, .failed, .identityChanged, .removed: .alert
+        }
+    }
+
+    /// Whether this prompt came from an external pairing link and should close the address or
+    /// settings sheet instead of waiting behind it.
+    var supersedesLocalSheets: Bool {
+        switch self {
+        case .fromLink, .failed(.badLink): true
+        default: false
         }
     }
 }
