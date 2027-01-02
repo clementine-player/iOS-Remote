@@ -96,6 +96,7 @@ final class AppModel {
     private var autoConnectTarget: AutoConnectTarget?
 
     init() {
+        KeychainPairingStorage().moveToSharedGroup()
         let session = RemoteSession()
         self.session = session
         renderer = Renderer(
@@ -548,8 +549,13 @@ final class AppModel {
     /// as anything can show a code.
     func open(_ url: URL) {
         guard url.scheme?.lowercased() == PairingLink.scheme else { return }
-        // Not connecting to the last Clementine while asking: this may be another.
+        // The connect screen asks, so to there, from the Clementine connected to or the music on
+        // this phone. Not connecting to the last Clementine while asking: this may be another.
         stopAutoConnecting()
+        if session.status != .disconnected {
+            session.disconnect()
+        }
+        isWithoutClementine = false
         guard let link = PairingLink(url: url) else {
             pairingPrompt = .failed(.badLink)
             return

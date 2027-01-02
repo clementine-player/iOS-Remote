@@ -239,14 +239,37 @@ public final class PairingStore: Sendable {
     }
 }
 
-/// Generic password items of one Keychain service, one per account.
+/// Generic password items of one Keychain service, one per account. In the app and its widget
+/// they're in the app group they share, as the widget's buttons connect to Clementine too.
 public struct KeychainPairingStorage: PairingStorage {
     public static let defaultService = "org.clementine-player.remote.pairing"
 
-    private let service: String
+    /// The app group, from Info.plist: none in tests.
+    public static var sharedGroup: String? {
+        Bundle.main.object(forInfoDictionaryKey: "AppGroup") as? String
+    }
 
-    public init(service: String = defaultService) {
+    private let service: String
+    private let group: String?
+
+    public init(service: String = defaultService, group: String? = sharedGroup) {
         self.service = service
+        self.group = group
+    }
+
+    /// Moves items to the group the widget can read: builds before it was shared kept them in the
+    /// app's own. Queries without a group look in every one the app has.
+    public func moveToSharedGroup() {
+        guard let group else { return }
+        for account in accounts() where data(for: account, in: group) == nil {
+            SecItemUpdate(query(account) as CFDictionary, [kSecAttrAccessGroup as String: group] as CFDictionary)
+        }
+    }
+
+    private func data(for account: String, in group: String) -> Data? {
+        var query = query(account)
+        query[kSecAttrAccessGroup as String] = group
+        return data(matching: query)
     }
 
     private func query(_ account: String? = nil) -> [String: Any] {
@@ -262,7 +285,11 @@ public struct KeychainPairingStorage: PairingStorage {
     }
 
     public func data(for account: String) -> Data? {
-        var query = query(account)
+        data(matching: query(account))
+    }
+
+    private func data(matching query: [String: Any]) -> Data? {
+        var query = query
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -279,6 +306,9 @@ public struct KeychainPairingStorage: PairingStorage {
         if status == errSecItemNotFound {
             var add = query(account)
             add.merge(attributes) { $1 }
+            if let group {
+                add[kSecAttrAccessGroup as String] = group
+            }
             SecItemAdd(add as CFDictionary, nil)
         }
     }

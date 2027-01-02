@@ -7253,6 +7253,9 @@
         }
       }
     },
+    "Clementine only allows paired devices. Open Clementine Remote to pair with it." : {
+      "comment" : "Shortcut and widget error when Clementine only takes paired devices, and this one isn't paired with it."
+    },
     "Clementine plays on its computer, or sends its music to a device that's connected to it." : {
       "localizations" : {
         "cs" : {
