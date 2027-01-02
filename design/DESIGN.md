@@ -75,24 +75,48 @@ Split View that the fold doesn't cross has no fold either.
 
 Shown at launch and whenever the app is not connected. From the redesign's Connect board.
 
-- **Hero:** the brand gradient (plum → orange, left to right) behind the Clementine mark (168 pt,
-  smaller on short screens, down to 96 pt) and "Clementine Remote" in 36 pt bold white. A settings
-  button (gear, white) at the top right. The gradient runs under the status bar.
-- **Intro:** "Pick the Clementine you want to control. It needs to be on the same Wi-Fi as this
-  phone." in `on-surface-variant`.
-- **On your network:** a section title with a refresh button ("Search again"). Below it a rounded
-  (12 pt) `surface-container-low` group: one row per Clementine found by Bonjour
-  (`_clementine._tcp`): a round `secondary-container` tile with a computer glyph, the service name,
-  and "192.168.1.20 · port 5500". While none are found: a small spinner, "Looking for Clementine…"
-  and help text.
-- **Or enter its address:** a text field (URL keyboard, no autocorrect, Go key) with the addresses
-  used before as suggestions below it while typing, and a filled Connect button.
-- **While connecting:** a linear progress bar, "Connecting…" then "Downloading data…", and a Cancel
-  button. The rest of the screen is disabled.
+- **Hero:** the brand gradient (plum → orange, left to right) behind the Clementine mark (capped at
+  120 pt in portrait, down to 96 pt on short screens; up to 168 pt in landscape and folded layouts)
+  and "Clementine Remote" in 36 pt bold white. A settings button (gear, white) at the top right.
+  The gradient runs under the status bar.
+- **On your network:** the main section on the page. A 22 pt bold heading with a refresh button
+  ("Search again"). Below it a rounded (20 pt) card (`surface-container` in light,
+  `surface-container-high` in dark) with one large row per Clementine found by Bonjour
+  (`_clementine._tcp`): a 48 pt `primary-container` circle with a computer glyph in
+  `on-primary-container`, the service name (18 pt semibold), a detail line (14 pt: a `primary` lock
+  and "Paired · 192.168.1.20" when paired, or just "192.168.1.20", adding " · port N" when the port
+  isn't 5500), and a trailing chevron. Paired status matches the server's Zeroconf `sid` tag
+  against paired server ids, falling back to address and port only when no tag is published.
+  While none are found: a `primary` spinner, "Looking for Clementine…" and help text. When Local
+  Network access is refused: a `primary` crossed-out Wi-Fi glyph, "Local Network is off", help
+  text, and a filled **Open Settings** button.
+- **Not listed?:** a quieter 14 pt medium heading over a 12 pt `surface-container-low` card with
+  two matching small rows (40 pt `secondary-container` circle, 16 pt title, 14 pt detail, chevron):
+  - **Scan the code** ("Shown on your computer"): opens the full-screen camera scanner.
+  - **Enter the address** ("Such as 192.168.1.20"): opens the **Enter the address** bottom sheet
+    with Cancel, a 24 pt bold title, a focused URL address field (prefilled with the last address,
+    Go key), a full-width filled **Connect** button, and a **Used before** card of up to 5 earlier
+    addresses (filtered as you type, without hiding a prefilled address before editing).
+- **While connecting or pairing:** progress shows directly on the row of the computer concerned
+  (matched by address and port, or a temporary row at the top of the card if it isn't listed yet,
+  merged without duplicates once discovery finds it). Its detail line becomes "Connecting…",
+  "Downloading data…" or "Pairing…", and its chevron is replaced by a `primary` spinner and a
+  separate **Cancel** text button. Other rows and the refresh button are disabled at 45% opacity;
+  Settings and "On this phone" stay enabled and undimmed.
+- **Pair with *name* sheet:** a bottom sheet with Cancel, "Pair with *name*" (or "Pair with *name*
+  again"), instructions ("Open Tools → Preferences → Network Remote on that computer, and look
+  under Pair a device.", preceded by "Clementine on *name* only connects to paired devices." when
+  opened because Clementine refused an unpaired device), and a card with **Scan the code** and
+  **Type the words** (which opens the eight-word entry sheet). Opened directly when Clementine only
+  allows paired devices, from **Pair again** in the "identity has changed" and "Removed from…"
+  security alerts, and from **Pair** in the connection sheet. Cancelling the camera or word sheet
+  returns to this chooser when opened from it.
 - **Footer:** "Needs Clementine 1.3 or later, with Tools → Preferences → Network Remote turned on."
 - **Alerts:** the auth code prompt (numeric field; an invalid code keeps it open), couldn't connect
-  (with the reason: not on Wi-Fi, not a private address, or check the address), Clementine too
-  old, and Clementine only allows paired devices (**Pair** opens pairing by words).
+  (with the reason: not on Wi-Fi, not a private address, Local Network off, or check the address),
+  Clementine too old, scanned pairing code confirmation ("Pair with Clementine at …?" / "Replace
+  this device's pairing…?" with Cancel default), and the "identity has changed" and "Removed from…"
+  security warnings.
 - Landscape: the hero fills the left half, the rest scrolls on the right.
 - Half-open like a book (a vertical fold): the hero fills the leading side of the fold, the rest
   scrolls on the trailing side.
@@ -364,11 +388,11 @@ The app plays from one of two places: Clementine, or this phone.
   Activity.
 - **Getting there without Clementine:** if Clementine can't be reached at launch and the phone has
   music on it, the app opens to On this phone with the banner. On the Connect screen, with music on
-  the phone, an "Or play what's on this phone" section under the address field has one row, "On
-  this phone" ("117 songs · Road trip, Kind of Blue and 2 more"; while connecting automatically,
-  "Stops connecting · 117 songs"); tapping it opens On this phone without connecting. The "Could
-  not reach host" alert gets a **Play on this phone** button. A Home Screen quick action, **Play on
-  this phone**, opens On this phone without connecting automatically.
+  the phone, an "Or play what's on this phone" section under "Not listed?" has one small row, "On
+  this phone" ("117 songs"; while connecting, "Stops connecting · 117 songs"); tapping it opens On
+  this phone without connecting. The "Could not reach host" alert gets a **Play on this phone**
+  button. A Home Screen quick action, **Play on this phone**, opens On this phone without
+  connecting automatically.
 
 ### Connection sheet
 
@@ -380,8 +404,8 @@ From the Connection sheet board. Opened from the ConnectionChip.
   and "Paired with *host*. Nothing else on your network can read or change what's sent." The
   ConnectionChip shows a small `lock.fill` after the host's name too. The section also says when it
   isn't: `lock.open`, **Not encrypted**, and
-  either a **Pair** button (Clementine offers encryption: disconnects and opens pairing by words for
-  that Clementine) or a line asking to update Clementine. The same in the Android client.
+  either a **Pair** button (Clementine offers encryption: disconnects and opens the pairing sheet
+  for that Clementine) or a line asking to update Clementine. The same in the Android client.
 - Facts: Address ("192.168.1.20 · port 5500"), Clementine version, Connected for (hh:mm:ss, live),
   Data (sent / received and the average rate, live).
 - Actions: Settings, Disconnect (disconnects and shows Connect).

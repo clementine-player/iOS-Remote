@@ -40,6 +40,7 @@ final class Screenshots: XCTestCase {
     func testTakeFoldScreenshots() throws {
         try setUpScreenshots()
         app.launch()
+        try waitFor(app.buttons["enterAddress"]).tap()
         try waitFor(app.buttons["connect"]).tap()
         try waitFor(app.buttons["connectionChip"])
         try play("Clair de lune")
@@ -76,11 +77,12 @@ final class Screenshots: XCTestCase {
 
     private func takeScreenshots() throws {
         app.launch()
-        try waitFor(app.buttons["connect"])
+        try waitFor(app.buttons["enterAddress"])
         pause(Self.settle)
         try screenshot("01_connect")
 
-        app.buttons["connect"].tap()
+        app.buttons["enterAddress"].tap()
+        try waitFor(app.buttons["connect"]).tap()
         // Connected: the queue shows.
         try waitFor(app.buttons["connectionChip"])
         try waitFor(queueRow("Clair de lune"))

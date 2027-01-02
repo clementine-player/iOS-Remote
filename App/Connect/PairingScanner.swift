@@ -78,7 +78,7 @@ struct PairingScanner: View {
     private var message: String {
         if denied {
             String(
-                localized: "Clementine Remote isn't allowed to use the camera. Allow it in this app's settings to scan the code, or type the words instead.",
+                localized: "Clementine Remote isn't allowed to use the camera. Allow it in this app's settings to scan the code. To type the words instead, pick your computer or enter the address.",
                 comment: "On the screen showing the camera, when this app isn't allowed to use it.")
         } else if notAPairingCode {
             String(
