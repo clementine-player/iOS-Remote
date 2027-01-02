@@ -476,8 +476,13 @@ final class AppModel {
         switch session.closeReason {
         case nil:
             break
-        case .disconnected(.wrongAuthCode), .disconnected(.notAuthenticated):
+        case .disconnected(.wrongAuthCode):
             connectProblem = .authCode
+        case .disconnected(.notAuthenticated):
+            // Clementine only allows paired devices, and this phone connected in the clear.
+            if let endpoint = session.endpoint {
+                pairingPrompt = .needed(endpoint, name: session.hostName)
+            }
         case .disconnected(.notLocalNetwork):
             connectProblem = .notLocalNetwork
         case .disconnected(.deviceForgotten):
@@ -508,9 +513,9 @@ final class AppModel {
     }
 
     /// A link the app was opened with: a pairing code scanned with the camera asks before pairing,
-    /// as anything can show a code. Only with testing features, until pairing is released.
+    /// as anything can show a code.
     func open(_ url: URL) {
-        guard TestingFeatures.enabled, url.scheme?.lowercased() == PairingLink.scheme else { return }
+        guard url.scheme?.lowercased() == PairingLink.scheme else { return }
         // Not connecting to the last Clementine while asking: this may be another.
         stopAutoConnecting()
         guard let link = PairingLink(url: url) else {
@@ -522,7 +527,6 @@ final class AppModel {
 
     /// Opens the camera, to scan Clementine's pairing code, if this device can (`canScan`).
     func scanCode(canScan: Bool) {
-        guard TestingFeatures.enabled else { return }
         pairingPrompt = canScan ? .scanning : .failed(.noCamera)
     }
 
@@ -580,6 +584,12 @@ final class AppModel {
         let name = session.computerName
         stopAutoConnecting()
         session.disconnect()
+        pairingPrompt = .words(endpoint, name: name, again: false)
+    }
+
+    /// Pairs with the Clementine `name` at `endpoint`, which only allows paired devices, by its
+    /// words or its code.
+    func pair(at endpoint: Endpoint, name: String) {
         pairingPrompt = .words(endpoint, name: name, again: false)
     }
 
@@ -849,6 +859,8 @@ enum PairingPrompt: Equatable, Identifiable {
     case identityChanged(Endpoint, name: String)
     /// The Clementine `name` at the endpoint says this phone was removed from its paired devices.
     case removed(Endpoint, name: String)
+    /// The Clementine `name` at the endpoint only allows paired devices, and this phone isn't one.
+    case needed(Endpoint, name: String)
 
     var id: String { String(describing: self) }
 }

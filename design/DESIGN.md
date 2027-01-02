@@ -92,8 +92,8 @@ Shown at launch and whenever the app is not connected. From the redesign's Conne
   button. The rest of the screen is disabled.
 - **Footer:** "Needs Clementine 1.3 or later, with Tools → Preferences → Network Remote turned on."
 - **Alerts:** the auth code prompt (numeric field; an invalid code keeps it open), couldn't connect
-  (with the reason: not on Wi-Fi, not a private address, or check the address), and Clementine too
-  old.
+  (with the reason: not on Wi-Fi, not a private address, or check the address), Clementine too
+  old, and Clementine only allows paired devices (**Pair** opens pairing by words).
 - Landscape: the hero fills the left half, the rest scrolls on the right.
 - Half-open like a book (a vertical fold): the hero fills the leading side of the fold, the rest
   scrolls on the trailing side.
@@ -379,8 +379,8 @@ From the Connection sheet board. Opened from the ConnectionChip.
   with a check.
 - Whether the connection is encrypted, in its own section: `lock.fill` in `primary`, **Encrypted**
   and "Paired with *host*. Nothing else on your network can read or change what's sent." The
-  ConnectionChip shows a small `lock.fill` after the host's name too. With testing features, until
-  pairing is released, the section also says when it isn't: `lock.open`, **Not encrypted**, and
+  ConnectionChip shows a small `lock.fill` after the host's name too. The section also says when it
+  isn't: `lock.open`, **Not encrypted**, and
   either a **Pair** button (Clementine offers encryption: disconnects and opens pairing by words for
   that Clementine) or a line asking to update Clementine. The same in the Android client.
 - Facts: Address ("192.168.1.20 · port 5500"), Clementine version, Connected for (hh:mm:ss, live),
@@ -512,7 +512,8 @@ Android string's translations for it.
 - The first message is `CONNECT` with the auth code, `send_playlist_songs = true` and
   `downloader = false`. Clementine answers with `INFO` ("Downloading data…"), the current song,
   playlists and state, then `FIRST_DATA_SENT_COMPLETE`, when the app shows the tabs.
-- `DISCONNECT` with *Wrong auth code* or *Not authenticated* asks for the code and tries again.
+- `DISCONNECT` with *Wrong auth code* asks for the code and tries again. *Not authenticated* means
+  Clementine only allows paired devices: the app says so, and offers to pair.
 - Clementine sends `KEEP_ALIVE` regularly. Nothing for 25 s means the connection is lost: the app
   reconnects (`send_playlist_songs = false`) up to 5 times, then shows "Connection lost" and returns
   to the Connect screen. A failed send also reconnects once.

@@ -244,6 +244,9 @@
         }
       }
     },
+    "%@ only allows paired devices" : {
+      "comment" : "Title of the message shown when Clementine only takes paired devices, and this one isn't paired with it. The placeholder is the computer's name or address."
+    },
     "%@ stars" : {
       "localizations" : {
         "cs" : {
@@ -27647,6 +27650,9 @@
           }
         }
       }
+    },
+    "To use %@ from this device, pair with it. Clementine shows a code in its Network Remote settings, under Pair a device." : {
+      "comment" : "Text of the same message. The placeholder is the computer's name or address."
     },
     "Too many wrong auth codes" : {
       "localizations" : {

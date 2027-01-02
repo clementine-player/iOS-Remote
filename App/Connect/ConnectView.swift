@@ -230,10 +230,8 @@ struct ConnectView: View {
                 .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
             }
 
-            if TestingFeatures.enabled {
-                ScanHint(enabled: !connecting) {
-                    model.scanCode(canScan: PairingScanner.isAvailable)
-                }
+            ScanHint(enabled: !connecting) {
+                model.scanCode(canScan: PairingScanner.isAvailable)
             }
 
             VStack(alignment: .leading, spacing: Metrics.space2) {
@@ -268,16 +266,14 @@ struct ConnectView: View {
                         host = suggestion
                     }
                 }
-                if TestingFeatures.enabled {
-                    Button(String(
-                        localized: "Type the words",
-                        comment: "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows.")) {
-                        isHostFocused = false
-                        model.pairByWords(host: host)
-                    }
-                    .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || connecting || model.isPairing)
-                    .accessibilityIdentifier("typeWords")
+                Button(String(
+                    localized: "Type the words",
+                    comment: "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows.")) {
+                    isHostFocused = false
+                    model.pairByWords(host: host)
                 }
+                .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || connecting || model.isPairing)
+                .accessibilityIdentifier("typeWords")
                 if connecting {
                     Connecting(status: session.status) {
                         model.stopAutoConnecting()
@@ -418,6 +414,10 @@ struct ConnectView: View {
             String(
                 localized: "Removed from \(name)",
                 comment: "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address.")
+        case .needed(_, let name)?:
+            String(
+                localized: "\(name) only allows paired devices",
+                comment: "Title of the message shown when Clementine only takes paired devices, and this one isn't paired with it. The placeholder is the computer's name or address.")
         case .failed?, .words?, .scanning?, nil:
             String(localized: "Couldn't pair", comment: "Title of the message shown when pairing didn't work.")
         }
@@ -446,6 +446,12 @@ struct ConnectView: View {
             Button(notNow, role: .cancel) {}
             Button(pairAgain) { model.pairAgain(at: endpoint, name: name) }
                 .keyboardShortcut(.defaultAction)
+        case .needed(let endpoint, let name):
+            Button(notNow, role: .cancel) {}
+            Button(String(localized: "Pair", comment: "Button: pair with Clementine.")) {
+                model.pair(at: endpoint, name: name)
+            }
+            .keyboardShortcut(.defaultAction)
         default:
             Button("OK") {}
         }
@@ -504,6 +510,10 @@ struct ConnectView: View {
         case .removed(_, let name):
             String(
                 localized: "This device was removed from \(name)'s paired devices. To use \(name) from this device again, pair it again.",
+                comment: "Text of the same message. The placeholder is the computer's name or address.")
+        case .needed(_, let name):
+            String(
+                localized: "To use \(name) from this device, pair with it. Clementine shows a code in its Network Remote settings, under Pair a device.",
                 comment: "Text of the same message. The placeholder is the computer's name or address.")
         case .words, .scanning:
             ""

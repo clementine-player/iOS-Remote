@@ -8,4 +8,6 @@ For review, there's a Clementine on the internet, with a small library of public
 
 To test with Clementine on your own computer instead: install it from https://www.clementine-player.org/, open Tools → Preferences → Network Remote, turn on "Use a network remote control" (and allow downloads), and connect from a device on the same Wi-Fi network. The app finds it by itself.
 
+A Clementine can be set to allow only paired devices. The app then offers to pair: scan the code in Clementine's Network Remote settings with the camera, which the app uses for nothing else, or type the words shown there. The Clementine for review needs no pairing.
+
 The app has no accounts. It collects no data, except for a crash report after the app crashes, when the user agrees to send it.

@@ -3,22 +3,20 @@ import Synchronization
 /// Picks how to reach Clementine at an address: inside TLS, proving this phone's device secret, if
 /// it paired with the Clementine last seen there, and in the clear otherwise. A paired Clementine
 /// is never reached in the clear, as "Rules for clients" in Clementine's docs/remote-protocol.md
-/// asks. Only with testing features, until pairing is released.
+/// asks.
 public enum PairedConnections {
     private static let store = Mutex(PairingStore())
 
     /// The key to connect to `endpoint` with, with a new identity each time so that connections
     /// can't be linked; nil to connect in the clear.
     public static func psk(for endpoint: Endpoint) -> Psk? {
-        guard TestingFeatures.enabled else { return nil }
-        return store.withLock { $0 }.pairing(at: endpoint)?.newPsk()
+        store.withLock { $0 }.pairing(at: endpoint)?.newPsk()
     }
 
     /// The key to connect with to the paired Clementine that calls itself `serverID`, wherever it
     /// is, with a new identity each time; nil if this phone isn't paired with it.
     static func psk(forServer serverID: String) -> Psk? {
-        guard TestingFeatures.enabled else { return nil }
-        return store.withLock { $0 }.pairing(for: serverID)?.newPsk()
+        store.withLock { $0 }.pairing(for: serverID)?.newPsk()
     }
 
     /// Server ids being re-keyed now, so that reconnecting doesn't start a second one.
@@ -28,7 +26,7 @@ public enum PairedConnections {
     /// stronger key exchange group than this phone's secret for it came over, asks for a new secret in the background, on a connection of its own, so that this one carries on
     /// undisturbed.
     static func opened(_ channel: MessageChannel, with psk: Psk?, to endpoint: Endpoint) {
-        guard TestingFeatures.enabled, let psk else { return }
+        guard let psk else { return }
         let pairings = store.withLock { $0 }
         guard let pairing = pairings.pairing(at: endpoint) else { return }
         pairings.connected(to: pairing.serverID, withKey: psk.key)
@@ -53,7 +51,7 @@ public enum PairedConnections {
     /// TLS: a paired Clementine is never used in the clear. Whatever answered has to prove it
     /// holds the phone's secret there, so claiming another's server id gains nothing.
     public static func pairedButInTheClear(serverID: String, at endpoint: Endpoint) -> Bool {
-        guard TestingFeatures.enabled, !serverID.isEmpty else { return false }
+        guard !serverID.isEmpty else { return false }
         let pairings = store.withLock { $0 }
         guard pairings.pairing(for: serverID) != nil else { return false }
         pairings.rememberAddress(serverID, at: endpoint)
@@ -64,7 +62,7 @@ public enum PairedConnections {
     /// `sid`, so that if it's one this phone is paired with, connecting there goes inside TLS
     /// from the start. The tag is only a hint: the handshake is what's trusted.
     public static func foundOnNetwork(tag: String?, at endpoint: Endpoint) {
-        guard TestingFeatures.enabled, let tag, !tag.isEmpty else { return }
+        guard let tag, !tag.isEmpty else { return }
         let pairings = store.withLock { $0 }
         guard let serverID = pairings.serverIDs().first(where: { RemoteKeys.zeroconfTag(serverID: $0) == tag }),
               pairings.serverID(at: endpoint) != serverID else { return }
