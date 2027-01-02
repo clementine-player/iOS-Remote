@@ -22,6 +22,9 @@ struct ConnectView: View {
     @State private var presentedPrompt: PairingPrompt?
     /// Keeps the pairing sheet's content populated while its slide-down animation finishes.
     @State private var sheetContent: PairingPrompt?
+    /// Measured content height of the pairing chooser, so its detent fits its content.
+    @State private var chooserHeight: CGFloat = 0
+    @State private var pairingSheetDetent: PresentationDetent = .medium
     /// True while a pairing sheet, full-screen cover, or alert is still animating out.
     @State private var isDismissingPairingModal = false
     @State private var pendingPresentationTask: Task<Void, Never>?
@@ -134,21 +137,21 @@ struct ConnectView: View {
                 refreshPairedStatus()
             }
         }
-        .sheet(isPresented: $isSettingsPresented, onDismiss: syncPresentation) {
+        .sheet(isPresented: settingsSheetPresented, onDismiss: handleLocalSheetDismiss) {
             NavigationStack {
                 SettingsView()
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done", systemImage: "checkmark") { isSettingsPresented = false }
-                                .filledButtonTint()
+                            Button("Done", systemImage: "checkmark") {
+                                isDismissingPairingModal = true
+                                isSettingsPresented = false
+                            }
+                            .filledButtonTint()
                         }
                     }
             }
         }
-        .sheet(isPresented: $isAddressSheetPresented, onDismiss: {
-            isDismissingPairingModal = false
-            syncPresentation()
-        }) {
+        .sheet(isPresented: addressSheetPresented, onDismiss: handleLocalSheetDismiss) {
             EnterAddressSheet(
                 initialHost: host,
                 knownHosts: model.settings.knownHosts
@@ -162,39 +165,45 @@ struct ConnectView: View {
             .presentationCornerRadius(Metrics.radiusXL)
         }
         .sheet(isPresented: pairingSheetPresented, onDismiss: handlePairingSheetDismiss) {
-            switch sheetContent ?? presentedPrompt {
-            case .choose(let target)?:
-                PairChooserSheet(
-                    target: target,
-                    onScan: {
-                        model.scanCode(canScan: PairingScanner.isAvailable, returnTo: target)
-                    },
-                    onWords: {
-                        model.pairByWords(target: target)
-                    },
-                    onCancel: {
-                        model.pairingPrompt = nil
-                    })
-                    .presentationBackground(Palette.surface)
-                    .presentationCornerRadius(Metrics.radiusXL)
-            case .words(let target)?:
-                PairByWordsSheet(
-                    name: target.name,
-                    again: target.again,
-                    pair: { code in
-                        model.pairingPrompt = nil
-                        model.pair(code: code, at: target.endpoint, name: target.name)
-                    },
-                    scan: {
-                        model.scanCode(canScan: PairingScanner.isAvailable, returnTo: target)
-                    },
-                    cancel: {
-                        model.pairingPrompt = .choose(target)
-                    })
-                    .presentationBackground(Palette.surface)
-                    .presentationCornerRadius(Metrics.radiusXL)
-            default:
-                EmptyView()
+            Group {
+                switch sheetContent ?? presentedPrompt {
+                case .choose(let target)?:
+                    PairChooserSheet(
+                        target: target,
+                        contentHeight: $chooserHeight,
+                        onScan: {
+                            model.scanCode(canScan: PairingScanner.isAvailable, returnTo: target)
+                        },
+                        onWords: {
+                            model.pairByWords(target: target)
+                        },
+                        onCancel: {
+                            model.pairingPrompt = nil
+                        })
+                case .words(let target)?:
+                    PairByWordsSheet(
+                        name: target.name,
+                        again: target.again,
+                        pair: { code in
+                            model.pairingPrompt = nil
+                            model.pair(code: code, at: target.endpoint, name: target.name)
+                        },
+                        scan: {
+                            model.scanCode(canScan: PairingScanner.isAvailable, returnTo: target)
+                        },
+                        cancel: {
+                            model.pairingPrompt = .choose(target)
+                        })
+                default:
+                    EmptyView()
+                }
+            }
+            .presentationBackground(Palette.surface)
+            .presentationCornerRadius(Metrics.radiusXL)
+            .presentationDetents(pairingSheetDetents, selection: $pairingSheetDetent)
+            .onChange(of: chooserHeight) { _, newHeight in
+                guard newHeight > 0, isShowingPairChooser, pairingSheetDetent != .large else { return }
+                pairingSheetDetent = .height(newHeight)
             }
         }
         .fullScreenCover(isPresented: scanningPresented, onDismiss: handleScannerDismiss) {
@@ -475,15 +484,35 @@ struct ConnectView: View {
 
     // MARK: - Serialized modal presentation
 
+    private var isShowingPairChooser: Bool {
+        if case .choose? = sheetContent ?? presentedPrompt { return true }
+        return false
+    }
+
+    private var chooserDetent: PresentationDetent {
+        chooserHeight > 0 ? .height(chooserHeight) : .medium
+    }
+
+    private var pairingSheetDetents: Set<PresentationDetent> {
+        isShowingPairChooser ? [chooserDetent, .large] : [.large]
+    }
+
     /// Keeps `presentedPrompt` in sync with `model.pairingPrompt` without starting a sheet,
     /// full-screen cover or alert while another modal is still dismissing.
     private func syncPresentation() {
         guard !isDismissingPairingModal else { return }
 
         // Wait until Settings or Enter the address closes before presenting a pairing modal.
+        // If an external pairing link arrived, close whichever local sheet is open and let its
+        // onDismiss present the prompt once the dismissal animation completes.
         if isSettingsPresented || isAddressSheetPresented {
             if let current = presentedPrompt {
                 beginDismiss(of: current)
+            }
+            if model.pairingPrompt?.supersedesLocalSheets == true {
+                isDismissingPairingModal = true
+                isAddressSheetPresented = false
+                isSettingsPresented = false
             }
             return
         }
@@ -495,7 +524,7 @@ struct ConnectView: View {
 
         if presentedPrompt == nil {
             if desired?.presentationKind == .sheet {
-                sheetContent = desired
+                updatePairingSheetContent(desired)
             }
             presentedPrompt = desired
             return
@@ -505,7 +534,7 @@ struct ConnectView: View {
            current.presentationKind == .sheet, desired.presentationKind == .sheet
         {
             // Both chooser and word entry live in the same sheet, so switch in place.
-            sheetContent = desired
+            updatePairingSheetContent(desired)
             presentedPrompt = desired
             return
         }
@@ -513,6 +542,23 @@ struct ConnectView: View {
         if let current = presentedPrompt {
             beginDismiss(of: current)
         }
+    }
+
+    private func updatePairingSheetContent(_ desired: PairingPrompt?) {
+        sheetContent = desired
+        switch desired {
+        case .choose?:
+            pairingSheetDetent = chooserDetent
+        case .words?:
+            pairingSheetDetent = .large
+        default:
+            break
+        }
+    }
+
+    private func handleLocalSheetDismiss() {
+        isDismissingPairingModal = false
+        syncPresentation()
     }
 
     private func beginDismiss(of current: PairingPrompt) {
@@ -536,6 +582,28 @@ struct ConnectView: View {
         sheetContent = nil
         isDismissingPairingModal = false
         syncPresentation()
+    }
+
+    private var settingsSheetPresented: Binding<Bool> {
+        Binding {
+            isSettingsPresented
+        } set: { presented in
+            if !presented, isSettingsPresented {
+                isDismissingPairingModal = true
+            }
+            isSettingsPresented = presented
+        }
+    }
+
+    private var addressSheetPresented: Binding<Bool> {
+        Binding {
+            isAddressSheetPresented
+        } set: { presented in
+            if !presented, isAddressSheetPresented {
+                isDismissingPairingModal = true
+            }
+            isAddressSheetPresented = presented
+        }
     }
 
     private func handleScannerDismiss() {
@@ -1163,6 +1231,7 @@ private struct EnterAddressSheet: View {
 /// Sheet for choosing how to pair with a known Clementine: scan its code or type the eight words.
 private struct PairChooserSheet: View {
     let target: PairingTarget
+    @Binding var contentHeight: CGFloat
     let onScan: () -> Void
     let onWords: () -> Void
     let onCancel: () -> Void
@@ -1176,8 +1245,8 @@ private struct PairChooserSheet: View {
             comment: "In the pairing sheet, telling the user where to find the pairing code in Clementine on their computer.")
         let description: String = if target.needed {
             String(
-                localized: "Clementine on \(target.name) only connects to paired devices.",
-                comment: "First sentence in the pairing sheet when Clementine refused an unpaired device. The placeholder is the computer's name or address.")
+                localized: "\(target.name) only connects to paired devices.",
+                comment: "First sentence in the pairing sheet when Clementine refused an unpaired device. The placeholder is the computer's name (which may already start with \"Clementine on\", such as \"Clementine on Hoover\") or its address.")
                 + " " + whereToLook
         } else {
             whereToLook
@@ -1233,6 +1302,16 @@ private struct PairChooserSheet: View {
                 }
                 .padding(.horizontal, Metrics.space4)
                 .padding(.bottom, Metrics.space6)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentSize.height + geometry.contentInsets.top
+            } action: { _, height in
+                guard height > 0 else { return }
+                let rounded = ceil(height)
+                if abs(rounded - contentHeight) > 1 {
+                    contentHeight = rounded
+                }
             }
             .background(Palette.surface)
             .navigationBarTitleDisplayMode(.inline)
@@ -1340,7 +1419,6 @@ private struct PairByWordsSheet: View {
                 }
             }
         }
-        .presentationDetents([.large])
         .onAppear { focused = entry.focus }
         .onChange(of: entry.focus) { _, focus in focused = focus }
         .onChange(of: focused) { _, box in

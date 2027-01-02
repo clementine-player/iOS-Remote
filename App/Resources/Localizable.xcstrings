@@ -372,6 +372,9 @@
         }
       }
     },
+    "%@ only connects to paired devices." : {
+      "comment" : "First sentence in the pairing sheet when Clementine refused an unpaired device. The placeholder is the computer's name (which may already start with \"Clementine on\", such as \"Clementine on Hoover\") or its address."
+    },
     "%@ stars" : {
       "localizations" : {
         "cs" : {
@@ -6938,9 +6941,6 @@
           }
         }
       }
-    },
-    "Clementine on %@ only connects to paired devices." : {
-      "comment" : "First sentence in the pairing sheet when Clementine refused an unpaired device. The placeholder is the computer's name or address."
     },
     "Clementine on %@, encrypted" : {
       "comment" : "For screen readers: the button at the top of the screen with the name of the computer Clementine is on, while the connection is encrypted. The placeholder is the computer's name or address."
