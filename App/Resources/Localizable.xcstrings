@@ -26500,6 +26500,7 @@
       }
     },
     "Switch Clementine" : {
+      "extractionState" : "stale",
       "localizations" : {
         "el" : {
           "stringUnit" : {

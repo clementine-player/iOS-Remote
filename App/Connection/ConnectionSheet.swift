@@ -2,7 +2,7 @@ import ClementineKit
 import SwiftUI
 
 /// The Clementine being controlled: where it is, since when, its version and traffic, and the
-/// ways out: another Clementine, the settings, or disconnecting.
+/// ways out: the settings or disconnecting.
 struct ConnectionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(RemoteSession.self) private var session
@@ -64,9 +64,6 @@ struct ConnectionSheet: View {
                 }
 
                 Section {
-                    Button("Switch Clementine", systemImage: "desktopcomputer") {
-                        model.session.disconnect()
-                    }
                     NavigationLink {
                         SettingsView()
                     } label: {

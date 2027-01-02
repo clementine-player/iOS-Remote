@@ -36,7 +36,6 @@ iOS's own controls and patterns.
  │  Queue │ Library │ Internet │ Search │ Downloads             │
  │                                                              │
  │  every tab: toolbar ConnectionChip ──▶ Connection sheet      │
- │                                          ├─ Switch Clementine│
  │                                          ├─ Settings (push)  │
  │                                          └─ Disconnect       │
  │                                                              │
@@ -385,7 +384,7 @@ From the Connection sheet board. Opened from the ConnectionChip.
   that Clementine) or a line asking to update Clementine. The same in the Android client.
 - Facts: Address ("192.168.1.20 · port 5500"), Clementine version, Connected for (hh:mm:ss, live),
   Data (sent / received and the average rate, live).
-- Actions: Switch Clementine (disconnects and shows Connect), Settings, Disconnect.
+- Actions: Settings, Disconnect (disconnects and shows Connect).
 
 ### Mini player
 
