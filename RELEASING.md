@@ -198,7 +198,10 @@ Addresses*: Sentry would otherwise keep the address each report was sent from.
      answers and with the code. The Apple Watch app's, `WatchApp/PrivacyInfo.xcprivacy`, says it
      collects nothing and uses none of those APIs: the phone sends the crash reports.
    - *App Information:* the age rating questionnaire (no objectionable content).
-   - *Pricing and Availability:* free, in every country.
+   - *Pricing and Availability:* free, in every country except France. The app includes OpenSSL,
+     and in France, Apple asks for an approved French encryption declaration for apps with
+     encryption of their own. To add France, first follow the comment on
+     `ITSAppUsesNonExemptEncryption` in `project.yml`.
    - *App Review Information*, on the version page: a contact's name, phone number and email.
      The notes for the reviewer, which explain that the app needs Clementine and how to use the
      demo Clementine, are in `fastlane/metadata/review_information/notes.txt`.
