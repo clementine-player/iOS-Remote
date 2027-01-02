@@ -31,7 +31,7 @@ struct ConnectionSheet: View {
                     .listRowBackground(Color.clear)
                 }
 
-                if let encryption = session.encryption, encryption == .encrypted || TestingFeatures.enabled {
+                if let encryption = session.encryption {
                     Section {
                         EncryptionRow(encryption: encryption, computerName: session.computerName)
                         if encryption == .pairingOffered {
