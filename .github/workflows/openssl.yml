@@ -76,12 +76,15 @@ jobs:
           rm -f "$p12"
           unset CERTIFICATE CERTIFICATE_PASSWORD
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
-          # Apple's certificate that issued it, for the signature's chain.
-          wwdr="$RUNNER_TEMP/wwdr.cer"
-          curl --fail --silent --show-error --proto '=https' --retry 3 --output "$wwdr" \
-            https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
-          echo "$WWDR_SHA256  $wwdr" | shasum -a 256 -c -
-          security import "$wwdr" -k "$keychain"
+          # Apple's certificate that issued it, for the signature's chain, unless the .p12 had it:
+          # importing it again fails.
+          if ! security find-certificate -a -Z "$keychain" | grep -qi "$WWDR_SHA256"; then
+            wwdr="$RUNNER_TEMP/wwdr.cer"
+            curl --fail --silent --show-error --proto '=https' --retry 3 --output "$wwdr" \
+              https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+            echo "$WWDR_SHA256  $wwdr" | shasum -a 256 -c -
+            security import "$wwdr" -k "$keychain"
+          fi
           security list-keychains -d user -s "$keychain" login.keychain-db
           umask 022 # the zip keeps the files' permissions
           SIGN_KEYCHAIN="$keychain" scripts/sign-openssl.sh
