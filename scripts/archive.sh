@@ -73,6 +73,14 @@ sign() {
   fi
   codesign --force --sign - --entitlements "$out/entitlements.plist" "$bundle"
 }
+# Xcode puts a stub in place of a static framework's binary, such as OpenSSL's, which the linker
+# signs with the binary's name as its identifier. The export would require that identifier of the
+# framework, while signing it with its bundle ID, and App Store Connect refuse it. Signed again,
+# it has its bundle ID from the start.
+for framework in "$app/Frameworks/"*.framework; do
+  [ -e "$framework" ] || continue
+  codesign --force --sign - "$framework"
+done
 sign "$app/PlugIns/ClementineWidget.appex" Widget/ClementineWidget.entitlements
 # The Apple Watch app has no entitlements, but has to be signed for the app's signature to seal it.
 codesign --force --sign - "$app/Watch/ClementineRemoteWatch.app"
@@ -120,8 +128,8 @@ mv "$out/export/"*.ipa "$out/ClementineRemote.ipa"
 rm -rf "$out/export"
 
 # What App Store Connect checks on upload, so that a bundle it would refuse fails here: every
-# framework is a dynamic library, the bundles inside the app have its version and build number,
-# and everything in the .ipa is signed.
+# framework is a dynamic library with a valid signature, the bundles inside the app have its
+# version and build number, and everything in the .ipa is signed.
 check="$out/ipa-check"
 rm -rf "$check"
 unzip -q "$out/ClementineRemote.ipa" -d "$check"
@@ -132,6 +140,8 @@ for framework in "$check/Payload/"*.app/Frameworks/*.framework; do
     echo "$(basename "$framework") isn't a dynamic library: $(file -b "$binary")" >&2
     exit 1
   fi
+  # The app's own check, below, doesn't check what each framework's signature requires of it.
+  codesign --verify --strict --verbose=2 "$framework"
 done
 for bundle in "$check/Payload/"*.app/PlugIns/*.appex "$check/Payload/"*.app/Watch/*.app; do
   [ -e "$bundle" ] || continue
