@@ -1,126 +1,140 @@
 import ClementineKit
 import SwiftUI
 
-/// The connect screen: Clementine's hero, the Clementines found on the network, and an address
-/// to connect to by hand. While connecting, it shows how far along it is. With songs on this
-/// phone, it offers to play them instead.
+/// The connect screen: Clementine's hero, the Clementines found on the network, and quieter ways to
+/// connect when a computer isn't listed. Progress shows on the computer's own row. With songs on
+/// this phone, it offers to play them instead.
 struct ConnectView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
     @State private var browser = ServiceBrowser()
     @State private var host = ""
     @State private var authCode = ""
     @State private var isSettingsPresented = false
-    @FocusState private var isHostFocused: Bool
+    @State private var isAddressSheetPresented = false
+    @State private var pairedStatus: [DiscoveredServer: Bool] = [:]
+    /// The pairing modal currently presented on screen. Updated through `syncPresentation()` so a
+    /// new sheet, full-screen cover or alert waits for any dismissing one to finish first.
+    @State private var presentedPrompt: PairingPrompt?
+    /// Keeps the pairing sheet's content populated while its slide-down animation finishes.
+    @State private var sheetContent: PairingPrompt?
+    /// True while a pairing sheet, full-screen cover, or alert is still animating out.
+    @State private var isDismissingPairingModal = false
+    @State private var pendingPresentationTask: Task<Void, Never>?
 
     var body: some View {
         GeometryReader { geometry in
-            // The height with the space the keyboard takes too, so the layout stays put when it
-            // opens: switching layouts would take the focus from the address, which closes the
-            // keyboard again.
             let height = geometry.size.height + geometry.safeAreaInsets.bottom
             let landscape = geometry.size.width > height
             let fold = geometry.fold(
                 layoutDirection: layoutDirection,
                 size: CGSize(width: geometry.size.width, height: height))
-            ScrollViewReader { scroller in
-                Group {
-                    if case .vertical(let leading, let width) = fold {
-                        // Half-open like a book: the header on one side of the fold, the rest on
-                        // the other.
-                        HStack(spacing: 0) {
-                            Header(iconSize: 168, fill: true, topInset: geometry.safeAreaInsets.top, onSettings: showSettings)
-                                .frame(width: leading)
-                                .frame(maxHeight: .infinity)
-                                .ignoresSafeArea(edges: .top)
-                            Spacer()
-                                .frame(width: width)
-                            ScrollView {
-                                content
-                            }
-                            .frame(maxWidth: .infinity)
-                            .scrollBounceBehavior(.basedOnSize)
+            Group {
+                if case .vertical(let leading, let width) = fold {
+                    // Half-open like a book: the header on one side of the fold, the rest on
+                    // the other.
+                    HStack(spacing: 0) {
+                        Header(iconSize: 168, fill: true, topInset: geometry.safeAreaInsets.top, onSettings: showSettings)
+                            .frame(width: leading)
+                            .frame(maxHeight: .infinity)
+                            .ignoresSafeArea(edges: .top)
+                        Spacer()
+                            .frame(width: width)
+                        ScrollView {
+                            content
                         }
-                    } else if case .horizontal(let above, let foldHeight) = fold {
-                        // Set down like a laptop: the header above the fold, the rest below it.
-                        // Clementine is as large as the space above leaves room for.
+                        .frame(maxWidth: .infinity)
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
+                } else if case .horizontal(let above, let foldHeight) = fold {
+                    // Set down like a laptop: the header above the fold, the rest below it.
+                    // Clementine is as large as the space above leaves room for.
+                    VStack(spacing: 0) {
+                        Header(
+                            iconSize: min(168, max(48, above - Self.spaceAroundIcon)),
+                            fill: true,
+                            topInset: geometry.safeAreaInsets.top,
+                            onSettings: showSettings)
+                            .frame(height: geometry.safeAreaInsets.top + above)
+                        Spacer()
+                            .frame(height: foldHeight)
+                        ScrollView {
+                            content
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                    }
+                    .ignoresSafeArea(edges: .top)
+                } else if landscape {
+                    HStack(spacing: 0) {
+                        Header(iconSize: 168, fill: true, topInset: geometry.safeAreaInsets.top, onSettings: showSettings)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        ScrollView {
+                            content
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                } else {
+                    ScrollView {
                         VStack(spacing: 0) {
                             Header(
-                                iconSize: min(168, max(48, above - Self.spaceAroundIcon)),
-                                fill: true,
+                                iconSize: min(120, max(96, height - Self.portraitSpaceBelowIcon)),
+                                fill: false,
                                 topInset: geometry.safeAreaInsets.top,
                                 onSettings: showSettings)
-                                .frame(height: geometry.safeAreaInsets.top + above)
-                            Spacer()
-                                .frame(height: foldHeight)
-                            ScrollView {
-                                content
-                            }
-                            .scrollBounceBehavior(.basedOnSize)
-                        }
-                        .ignoresSafeArea(edges: .top)
-                    } else if landscape {
-                        HStack(spacing: 0) {
-                            Header(iconSize: 168, fill: true, topInset: geometry.safeAreaInsets.top, onSettings: showSettings)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            ScrollView {
-                                content
-                            }
-                            .frame(maxWidth: .infinity)
-                        }
-                    } else {
-                        ScrollView {
-                            VStack(spacing: 0) {
-                                Header(
-                                    iconSize: min(168, max(96, height - 634)),
-                                    fill: false,
-                                    topInset: geometry.safeAreaInsets.top,
-                                    onSettings: showSettings)
-                                content
-                            }
-                        }
-                        .ignoresSafeArea(edges: .top)
-                        .scrollBounceBehavior(.basedOnSize)
-                        .overlay(alignment: .top) {
-                            // Behind the status bar, so the header doesn't scroll under the time.
-                            Palette.brandGradient
-                                .frame(height: geometry.safeAreaInsets.top)
-                                .ignoresSafeArea(edges: .top)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
+                            content
                         }
                     }
-                }
-                .onChange(of: isHostFocused) { _, focused in
-                    // Above the keyboard, which can cover it otherwise.
-                    if focused {
-                        withAnimation {
-                            scroller.scrollTo(Self.addressID, anchor: .bottom)
-                        }
+                    .ignoresSafeArea(edges: .top)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .overlay(alignment: .top) {
+                        // Behind the status bar, so the header doesn't scroll under the time.
+                        Palette.brandGradient
+                            .frame(height: geometry.safeAreaInsets.top)
+                            .ignoresSafeArea(edges: .top)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
             }
         }
         .background(Palette.surface)
         .onAppear(perform: appeared)
-        .onDisappear { browser.stop() }
+        .onDisappear {
+            pendingPresentationTask?.cancel()
+            pendingPresentationTask = nil
+            isDismissingPairingModal = false
+            browser.stop()
+        }
         .onChange(of: browser.servers) { _, servers in
+            refreshPairedStatus()
             autoConnect(among: servers)
+        }
+        .onChange(of: model.pairingsVersion) { _, _ in
+            refreshPairedStatus()
         }
         .onChange(of: model.session.status) { _, status in
             if status == .disconnected {
                 autoConnect(among: browser.servers)
             }
         }
+        .onChange(of: model.connectProgress) { old, new in
+            announceProgressChange(from: old, to: new)
+        }
+        .onChange(of: model.pairingPrompt) { _, _ in
+            syncPresentation()
+        }
         .onChange(of: scenePhase) { _, phase in
             // iOS may have stopped the search while the app was in the background.
             if phase == .active {
                 browser.start()
+                refreshPairedStatus()
             }
         }
-        .sheet(isPresented: $isSettingsPresented) {
+        .sheet(isPresented: $isSettingsPresented, onDismiss: syncPresentation) {
             NavigationStack {
                 SettingsView()
                     .toolbar {
@@ -130,6 +144,61 @@ struct ConnectView: View {
                         }
                     }
             }
+        }
+        .sheet(isPresented: $isAddressSheetPresented, onDismiss: {
+            isDismissingPairingModal = false
+            syncPresentation()
+        }) {
+            EnterAddressSheet(
+                initialHost: host,
+                knownHosts: model.settings.knownHosts
+            ) { entered in
+                host = entered
+                isDismissingPairingModal = true
+                isAddressSheetPresented = false
+                model.connect(host: entered)
+            }
+            .presentationBackground(Palette.surface)
+            .presentationCornerRadius(Metrics.radiusXL)
+        }
+        .sheet(isPresented: pairingSheetPresented, onDismiss: handlePairingSheetDismiss) {
+            switch sheetContent ?? presentedPrompt {
+            case .choose(let target)?:
+                PairChooserSheet(
+                    target: target,
+                    onScan: {
+                        model.scanCode(canScan: PairingScanner.isAvailable, returnTo: target)
+                    },
+                    onWords: {
+                        model.pairByWords(target: target)
+                    },
+                    onCancel: {
+                        model.pairingPrompt = nil
+                    })
+                    .presentationBackground(Palette.surface)
+                    .presentationCornerRadius(Metrics.radiusXL)
+            case .words(let target)?:
+                PairByWordsSheet(
+                    name: target.name,
+                    again: target.again,
+                    pair: { code in
+                        model.pairingPrompt = nil
+                        model.pair(code: code, at: target.endpoint, name: target.name)
+                    },
+                    scan: {
+                        model.scanCode(canScan: PairingScanner.isAvailable, returnTo: target)
+                    },
+                    cancel: {
+                        model.pairingPrompt = .choose(target)
+                    })
+                    .presentationBackground(Palette.surface)
+                    .presentationCornerRadius(Metrics.radiusXL)
+            default:
+                EmptyView()
+            }
+        }
+        .fullScreenCover(isPresented: scanningPresented, onDismiss: handleScannerDismiss) {
+            PairingScanner(onScanned: model.scanned)
         }
         .alert(problemTitle, isPresented: problemPresented, presenting: model.connectProblem) { problem in
             if problem == .authCode {
@@ -162,18 +231,10 @@ struct ConnectView: View {
         } message: { problem in
             Text(problemMessage(problem))
         }
-        .sheet(isPresented: wordsPresented) {
-            if case .words(let endpoint, let name, let again)? = model.pairingPrompt {
-                PairByWordsSheet(name: name, again: again) { code in
-                    model.pairingPrompt = nil
-                    model.pair(code: code, at: endpoint)
-                } scan: {
-                    model.scanCode(canScan: PairingScanner.isAvailable)
-                }
-            }
-        }
-        .fullScreenCover(isPresented: scanningPresented) {
-            PairingScanner(onScanned: model.scanned)
+        .alert(pairingAlertTitle, isPresented: pairingAlertPresented, presenting: presentedPrompt) { prompt in
+            pairingAlertButtons(prompt)
+        } message: { prompt in
+            Text(pairingAlertMessage(prompt))
         }
         .onChange(of: model.connectProblem) { _, problem in
             // Clear any previously entered code so re-prompting doesn't prefill a rejected one.
@@ -184,23 +245,38 @@ struct ConnectView: View {
     }
 
     static let clementineVersion = "1.3"
-    private static let addressID = "address"
+    /// About what the rest of the screen needs in portrait besides the Clementine mark, so the
+    /// mark shrinks on short screens.
+    private static let portraitSpaceBelowIcon: CGFloat = 540
     /// About what the header needs besides Clementine: the settings button, the name and the
     /// space around them.
     private static let spaceAroundIcon: CGFloat = 140
 
-    private var content: some View {
-        let session = model.session
-        let connecting = session.status.isConnecting
-        return VStack(alignment: .leading, spacing: Metrics.space4) {
-            Text("Pick the Clementine you want to control. It needs to be on the same Wi-Fi as this phone.")
-                .textStyle(.bodyLarge)
-                .foregroundStyle(Palette.onSurfaceVariant)
-                .padding(.horizontal, Metrics.space2)
+    private var mainCardColor: Color {
+        colorScheme == .dark ? Palette.surfaceContainerHigh : Palette.surfaceContainer
+    }
 
-            VStack(alignment: .leading, spacing: Metrics.space1) {
+    private var hairlineHeight: CGFloat {
+        1 / max(displayScale, 1)
+    }
+
+    private var content: some View {
+        let progress = model.connectProgress
+        let busy = progress != nil
+        let rows = ConnectList.rows(
+            servers: browser.servers,
+            paired: pairedStatus,
+            progress: progress)
+
+        return VStack(alignment: .leading, spacing: 28) {
+            // Section 1: On your network
+            VStack(alignment: .leading, spacing: Metrics.space2) {
                 HStack {
-                    SectionTitle("On your network")
+                    Text("On your network")
+                        .textStyle(.titleLarge)
+                        .fontWeight(.bold)
+                        .foregroundStyle(Palette.onSurface)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     Button("Search again", systemImage: "arrow.clockwise") {
                         browser.start()
@@ -208,136 +284,153 @@ struct ConnectView: View {
                     .labelStyle(.iconOnly)
                     .foregroundStyle(Palette.onSurfaceVariant)
                     .frame(minWidth: 44, minHeight: 44)
-                    .disabled(connecting)
+                    .disabled(busy)
+                    .opacity(busy ? 0.45 : 1)
+                    .accessibilityIdentifier("searchAgain")
                 }
                 .padding(.leading, Metrics.space2)
 
                 VStack(spacing: 0) {
-                    if browser.servers.isEmpty, browser.isLocalNetworkDenied {
-                        NotSearching()
-                    } else if browser.servers.isEmpty {
-                        Searching()
-                    } else {
-                        ForEach(browser.servers) { server in
-                            ServerRow(server: server) {
-                                host = server.host
-                                model.connect(host: server.host, port: server.port, name: server.name)
+                    if !rows.isEmpty {
+                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                            if index > 0 {
+                                Palette.outlineVariant
+                                    .frame(height: hairlineHeight)
+                                    .accessibilityHidden(true)
                             }
-                            .disabled(connecting)
+                            ServerRow(
+                                row: row,
+                                dimmed: busy && !row.isBusy,
+                                onSelect: {
+                                    host = row.host
+                                    model.connect(host: row.host, port: row.port, name: row.name)
+                                },
+                                onCancel: cancelProgress)
                         }
+                    } else if browser.isLocalNetworkDenied {
+                        NotSearching(openSettings: openSettings)
+                    } else {
+                        Searching()
                     }
+                }
+                .background(mainCardColor, in: .rect(cornerRadius: 20))
+                .clipShape(.rect(cornerRadius: 20))
+            }
+
+            // Section 2: Not listed?
+            VStack(alignment: .leading, spacing: 10) {
+                SectionTitle(verbatim: String(
+                    localized: "Not listed?",
+                    comment: "Section heading on the connect screen, above other ways to connect when a computer isn't shown under \"On your network\"."))
+                    .padding(.horizontal, Metrics.space2)
+
+                VStack(spacing: 0) {
+                    SmallActionRow(
+                        systemImage: "qrcode",
+                        title: String(
+                            localized: "Scan the code",
+                            comment: "Row on the connect screen and in the pairing sheet: opens the camera, in the app, to scan Clementine's pairing code."),
+                        detail: String(
+                            localized: "Shown on your computer",
+                            comment: "Detail line under \"Scan the code\" on the connect screen."),
+                        dimmed: busy
+                    ) {
+                        model.scanCode(canScan: PairingScanner.isAvailable)
+                    }
+                    .accessibilityIdentifier("scanCode")
+
+                    Palette.outlineVariant
+                        .frame(height: hairlineHeight)
+                        .accessibilityHidden(true)
+
+                    SmallActionRow(
+                        systemImage: "globe",
+                        title: String(
+                            localized: "Enter the address",
+                            comment: "Row on the connect screen, and title of the sheet it opens, to connect by typing a computer's IP address or host name."),
+                        detail: String(
+                            localized: "Such as 192.168.1.20",
+                            comment: "Detail line under \"Enter the address\" on the connect screen, giving an example IP address."),
+                        dimmed: busy
+                    ) {
+                        if host.isEmpty {
+                            host = model.settings.lastHost
+                        }
+                        isAddressSheetPresented = true
+                    }
+                    .accessibilityIdentifier("enterAddress")
                 }
                 .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
+                .clipShape(.rect(cornerRadius: Metrics.shapeMedium))
             }
 
-            ScanHint(enabled: !connecting && !model.isPairing) {
-                model.scanCode(canScan: PairingScanner.isAvailable)
-            }
-
-            VStack(alignment: .leading, spacing: Metrics.space2) {
-                SectionTitle("Or enter its address")
-                HStack(spacing: Metrics.space3) {
-                    TextField("Address", text: $host, prompt: Text(verbatim: "192.168.1.20"))
-                        .textContentType(.URL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.go)
-                        .focused($isHostFocused)
-                        .onSubmit(connect)
-                        .padding(.horizontal, Metrics.space4)
-                        .frame(minHeight: 52)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 4)
-                                .strokeBorder(isHostFocused ? Palette.primary : Palette.outline, lineWidth: isHostFocused ? 2 : 1)
-                        }
-                        .accessibilityIdentifier("address")
-                        .disabled(connecting)
-                    Button("Connect", action: connect)
-                        .buttonStyle(.borderedProminent)
-                        .filledButtonTint()
-                        .controlSize(.large)
-                        .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || connecting)
-                        .accessibilityIdentifier("connect")
-                }
-                .id(Self.addressID)
-                if isHostFocused, !connecting {
-                    Suggestions(host: host, known: model.settings.knownHosts) { suggestion in
-                        host = suggestion
-                    }
-                }
-                Button(String(
-                    localized: "Type the words",
-                    comment: "Button on the connect screen: pair with the Clementine at the address typed in, by typing the words it shows.")) {
-                    isHostFocused = false
-                    model.pairByWords(host: host)
-                }
-                .disabled(host.trimmingCharacters(in: .whitespaces).isEmpty || connecting || model.isPairing)
-                .accessibilityIdentifier("typeWords")
-                if connecting {
-                    Connecting(status: session.status) {
-                        model.stopAutoConnecting()
-                        model.session.disconnect()
-                    }
-                } else if model.isPairing {
-                    PairingProgress(cancel: model.cancelPairing)
-                }
-            }
-            .padding(.horizontal, Metrics.space2)
-            .alert(pairingAlertTitle, isPresented: pairingAlertPresented, presenting: model.pairingPrompt) { prompt in
-                pairingAlertButtons(prompt)
-            } message: { prompt in
-                Text(pairingAlertMessage(prompt))
-            }
-
+            // Optional Section 3: Or play what's on this phone
             if model.songsOnPhone > 0 {
-                VStack(alignment: .leading, spacing: Metrics.space1) {
-                    Text(String(
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionTitle(verbatim: String(
                         localized: "Or play what's on this phone",
-                        comment: "On the connect screen, under \"Or enter its address\": instead of connecting, play the music saved on the phone."))
-                        .textStyle(.labelLarge)
-                        .foregroundStyle(Palette.onSurfaceVariant)
-                        .accessibilityAddTraits(.isHeader)
-                        .padding(.leading, Metrics.space2)
-                        .padding(.vertical, Metrics.space2)
-                    OnPhoneRow(songs: model.songsOnPhone, connecting: connecting, action: model.playWithoutClementine)
+                        comment: "On the connect screen, under \"Not listed?\": instead of connecting, play the music saved on the phone."))
+                        .padding(.horizontal, Metrics.space2)
+
+                    SmallActionRow(
+                        systemImage: ThisDevice.systemImage,
+                        title: ThisDevice.label,
+                        detail: busy
+                            ? String(
+                                localized: "Stops connecting · \(model.songsOnPhone) songs",
+                                comment: "On the connect screen while it connects, under On this phone: tapping it stops connecting to Clementine. The placeholder is how many songs are saved on the phone.")
+                            : String(localized: "\(model.songsOnPhone) songs"),
+                        dimmed: false,
+                        action: model.playWithoutClementine)
                         .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
+                        .clipShape(.rect(cornerRadius: Metrics.shapeMedium))
+                        .accessibilityIdentifier("playOnPhone")
                 }
             }
 
+            // Footer
             Text("Needs Clementine \(Self.clementineVersion) or later, with Tools → Preferences → Network Remote turned on.")
                 .textStyle(.labelMedium)
                 .fontWeight(.regular)
                 .foregroundStyle(Palette.onSurfaceVariant)
-                .padding(Metrics.space2)
+                .padding(.horizontal, Metrics.space2)
         }
         .padding(.horizontal, Metrics.space4)
-        .padding(.top, Metrics.space6)
+        .padding(.top, Metrics.space4)
         .padding(.bottom, Metrics.space6)
     }
 
     private func appeared() {
         browser.start()
+        refreshPairedStatus()
         model.downloads.readOnPhone()
         if host.isEmpty {
             host = model.settings.lastHost
         }
         model.autoConnect()
+        syncPresentation()
+    }
+
+    private func refreshPairedStatus() {
+        pairedStatus = ConnectList.pairedStatus(for: browser.servers, in: model.pairingStore)
     }
 
     /// While connecting automatically, connects to the last Clementine at its new address once
-    /// it's found on the network, unless an address is being typed.
+    /// it's found on the network, unless the user is editing an address in the sheet.
     private func autoConnect(among servers: [DiscoveredServer]) {
-        guard !isHostFocused else { return }
+        guard !isAddressSheetPresented else { return }
         model.autoConnect(among: servers)
         if let endpoint = model.session.endpoint, model.session.status.isConnecting {
             host = endpoint.host
         }
     }
 
-    private func connect() {
-        isHostFocused = false
-        model.connect(host: host)
+    private func cancelProgress() {
+        model.cancelPairing()
+        model.stopAutoConnecting()
+        if model.session.status.isConnecting {
+            model.session.disconnect()
+        }
     }
 
     private func openSettings() {
@@ -351,9 +444,112 @@ struct ConnectView: View {
         isSettingsPresented = true
     }
 
+    private func announceProgressChange(from old: ConnectProgressTarget?, to new: ConnectProgressTarget?) {
+        guard let new, old?.stage != new.stage || old?.endpoint != new.endpoint else { return }
+        let matched = browser.servers.first {
+            ConnectServerRow.normalizedHost($0.host) == ConnectServerRow.normalizedHost(new.endpoint.host)
+                && $0.port == new.endpoint.port
+        }
+        let name = matched?.name ?? new.name.flatMap { $0.isEmpty ? nil : $0 } ?? new.endpoint.host
+        let stageText = Self.stageText(for: new.stage)
+        guard !stageText.isEmpty else { return }
+        AccessibilityNotification.Announcement("\(name), \(stageText)").post()
+    }
+
+    static func stageText(for stage: ConnectServerRow.Stage) -> String {
+        switch stage {
+        case .idle:
+            ""
+        case .connecting:
+            String(
+                localized: "Connecting…",
+                comment: "On the connect screen, on a computer's row while connecting to it.")
+        case .downloadingData:
+            String(localized: "Downloading data…")
+        case .pairing:
+            String(
+                localized: "Pairing…",
+                comment: "On the connect screen, on a computer's row while pairing with it.")
+        }
+    }
+
+    // MARK: - Serialized modal presentation
+
+    /// Keeps `presentedPrompt` in sync with `model.pairingPrompt` without starting a sheet,
+    /// full-screen cover or alert while another modal is still dismissing.
+    private func syncPresentation() {
+        guard !isDismissingPairingModal else { return }
+
+        // Wait until Settings or Enter the address closes before presenting a pairing modal.
+        if isSettingsPresented || isAddressSheetPresented {
+            if let current = presentedPrompt {
+                beginDismiss(of: current)
+            }
+            return
+        }
+
+        let desired = model.pairingPrompt
+        if presentedPrompt == desired {
+            return
+        }
+
+        if presentedPrompt == nil {
+            if desired?.presentationKind == .sheet {
+                sheetContent = desired
+            }
+            presentedPrompt = desired
+            return
+        }
+
+        if let current = presentedPrompt, let desired,
+           current.presentationKind == .sheet, desired.presentationKind == .sheet
+        {
+            // Both chooser and word entry live in the same sheet, so switch in place.
+            sheetContent = desired
+            presentedPrompt = desired
+            return
+        }
+
+        if let current = presentedPrompt {
+            beginDismiss(of: current)
+        }
+    }
+
+    private func beginDismiss(of current: PairingPrompt) {
+        let wasAlert = current.presentationKind == .alert
+        presentedPrompt = nil
+        isDismissingPairingModal = true
+        if wasAlert {
+            // SwiftUI alerts have no `onDismiss`; wait briefly for UIAlertController to finish
+            // dismissing before presenting any replacement modal.
+            pendingPresentationTask?.cancel()
+            pendingPresentationTask = Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                guard !Task.isCancelled else { return }
+                isDismissingPairingModal = false
+                syncPresentation()
+            }
+        }
+    }
+
+    private func handlePairingSheetDismiss() {
+        sheetContent = nil
+        isDismissingPairingModal = false
+        syncPresentation()
+    }
+
+    private func handleScannerDismiss() {
+        isDismissingPairingModal = false
+        syncPresentation()
+    }
+
     private var problemPresented: Binding<Bool> {
         Binding {
             model.connectProblem != nil
+                && !isAddressSheetPresented
+                && !isSettingsPresented
+                && !isDismissingPairingModal
+                && presentedPrompt == nil
         } set: { presented in
             if !presented {
                 model.connectProblem = nil
@@ -361,43 +557,52 @@ struct ConnectView: View {
         }
     }
 
-    private var wordsPresented: Binding<Bool> {
+    private var pairingSheetPresented: Binding<Bool> {
         Binding {
-            if case .words? = model.pairingPrompt { true } else { false }
+            presentedPrompt?.presentationKind == .sheet
         } set: { presented in
-            if !presented, case .words? = model.pairingPrompt {
-                model.pairingPrompt = nil
+            if !presented, let current = presentedPrompt, current.presentationKind == .sheet {
+                // Translate interactive dismissals (Cancel or swipe-down) once here.
+                if case .words(let target) = current, model.pairingPrompt == .words(target) {
+                    model.pairingPrompt = .choose(target)
+                } else if case .choose(let target) = current, model.pairingPrompt == .choose(target) {
+                    model.pairingPrompt = nil
+                }
+                presentedPrompt = nil
+                isDismissingPairingModal = true
             }
         }
     }
 
     private var scanningPresented: Binding<Bool> {
         Binding {
-            model.pairingPrompt == .scanning
+            presentedPrompt?.presentationKind == .cover
         } set: { presented in
-            if !presented, model.pairingPrompt == .scanning {
-                model.pairingPrompt = nil
+            if !presented, case .scanning(let returnTo)? = presentedPrompt {
+                if model.pairingPrompt == .scanning(returnTo: returnTo) {
+                    model.pairingPrompt = returnTo.map { .choose($0) }
+                }
+                presentedPrompt = nil
+                isDismissingPairingModal = true
             }
         }
     }
 
-    /// Pairing prompts other than the word entry, which is a sheet, and the camera, which covers
-    /// the screen.
     private var pairingAlertPresented: Binding<Bool> {
         Binding {
-            switch model.pairingPrompt {
-            case nil, .words?, .scanning?: false
-            default: true
-            }
+            presentedPrompt?.presentationKind == .alert
         } set: { presented in
-            if !presented, !wordsPresented.wrappedValue, !scanningPresented.wrappedValue {
-                model.pairingPrompt = nil
+            if !presented, let current = presentedPrompt, current.presentationKind == .alert {
+                if model.pairingPrompt == current {
+                    model.pairingPrompt = nil
+                }
+                beginDismiss(of: current)
             }
         }
     }
 
     private var pairingAlertTitle: String {
-        switch model.pairingPrompt {
+        switch presentedPrompt {
         case .fromLink(let link, nil)?:
             String(
                 localized: "Pair with Clementine at \(link.hosts[0])?",
@@ -414,11 +619,7 @@ struct ConnectView: View {
             String(
                 localized: "Removed from \(name)",
                 comment: "Title of the message shown when Clementine says this device was removed from its paired devices. The placeholder is the computer's name or address.")
-        case .needed(_, let name)?:
-            String(
-                localized: "\(name) only allows paired devices",
-                comment: "Title of the message shown when Clementine only takes paired devices, and this one isn't paired with it. The placeholder is the computer's name or address.")
-        case .failed?, .words?, .scanning?, nil:
+        case .failed?, .choose?, .words?, .scanning?, nil:
             String(localized: "Couldn't pair", comment: "Title of the message shown when pairing didn't work.")
         }
     }
@@ -446,12 +647,6 @@ struct ConnectView: View {
             Button(notNow, role: .cancel) {}
             Button(pairAgain) { model.pairAgain(at: endpoint, name: name) }
                 .keyboardShortcut(.defaultAction)
-        case .needed(let endpoint, let name):
-            Button(notNow, role: .cancel) {}
-            Button(String(localized: "Pair", comment: "Button: pair with Clementine.")) {
-                model.pair(at: endpoint, name: name)
-            }
-            .keyboardShortcut(.defaultAction)
         default:
             Button("OK") {}
         }
@@ -501,7 +696,7 @@ struct ConnectView: View {
                 comment: "Something that isn't a pairing code Clementine made was opened as one.")
         case .failed(.noCamera):
             String(
-                localized: "This device has no camera to scan the code with. Type the words instead.",
+                localized: "This device has no camera to scan the code with. To type the words instead, pick your computer or enter the address.",
                 comment: "No camera to scan Clementine's code with.")
         case .identityChanged(_, let name):
             String(
@@ -511,11 +706,7 @@ struct ConnectView: View {
             String(
                 localized: "This device was removed from \(name)'s paired devices. To use \(name) from this device again, pair it again.",
                 comment: "Text of the same message. The placeholder is the computer's name or address.")
-        case .needed(_, let name):
-            String(
-                localized: "To use \(name) from this device, pair with it. Clementine shows a code in its Network Remote settings, under Pair a device.",
-                comment: "Text of the same message. The placeholder is the computer's name or address.")
-        case .words, .scanning:
+        case .choose, .words, .scanning:
             ""
         }
     }
@@ -603,214 +794,456 @@ private struct Header: View {
 }
 
 struct SectionTitle: View {
-    let title: LocalizedStringKey
+    private let text: Text
 
     init(_ title: LocalizedStringKey) {
-        self.title = title
+        self.text = Text(title)
+    }
+
+    init(verbatim title: String) {
+        self.text = Text(verbatim: title)
     }
 
     var body: some View {
-        Text(title)
+        text
             .textStyle(.labelLarge)
             .foregroundStyle(Palette.onSurfaceVariant)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// What's on this phone, to play without Clementine; while connecting, tapping it stops that.
-private struct OnPhoneRow: View {
-    let songs: Int
-    let connecting: Bool
+/// A large row in "On your network": shows a computer, its paired status, or live progress with a
+/// separate Cancel button.
+private struct ServerRow: View {
+    let row: ConnectServerRow
+    let dimmed: Bool
+    let onSelect: () -> Void
+    let onCancel: () -> Void
+    @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 18
+
+    var body: some View {
+        if row.isBusy {
+            HStack(spacing: Metrics.space4) {
+                HStack(spacing: Metrics.space4) {
+                    leadingIcon
+                    titleAndDetail
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("server-\(row.name)")
+                Spacer(minLength: 0)
+                HStack(spacing: Metrics.space2) {
+                    ProgressView()
+                        .tint(Palette.primary)
+                        .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
+                    Button(action: onCancel) {
+                        Text("Cancel")
+                            .textStyle(.labelLarge)
+                            .foregroundStyle(Palette.primary)
+                            .padding(.horizontal, Metrics.space2)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("cancel")
+                }
+            }
+            .padding(.horizontal, Metrics.space4)
+            .padding(.vertical, Metrics.space3)
+            .frame(minHeight: 80)
+        } else {
+            Button(action: onSelect) {
+                HStack(spacing: Metrics.space4) {
+                    leadingIcon
+                    titleAndDetail
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.forward")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, Metrics.space4)
+                .padding(.vertical, Metrics.space3)
+                .frame(minHeight: 80)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(dimmed)
+            .opacity(dimmed ? 0.45 : 1)
+            .accessibilityIdentifier("server-\(row.name)")
+        }
+    }
+
+    private var leadingIcon: some View {
+        Image(systemName: "desktopcomputer")
+            .font(.system(size: 24))
+            .foregroundStyle(Palette.onPrimaryContainer)
+            .frame(width: 48, height: 48)
+            .background(Palette.primaryContainer, in: .circle)
+            .accessibilityHidden(true)
+    }
+
+    private var titleAndDetail: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.name)
+                .font(.system(size: titleSize, weight: .semibold))
+                .foregroundStyle(Palette.onSurface)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            if row.isBusy {
+                Text(ConnectView.stageText(for: row.stage))
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurfaceVariant)
+            } else if row.isPaired {
+                HStack(spacing: Metrics.space1) {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.primary)
+                        .accessibilityHidden(true)
+                    Text(String(
+                        localized: "Paired · \(addressDetail)",
+                        comment: "On the connect screen, on a computer's row when this device is paired with it. The placeholder is the computer's address (and port, if not the default)."))
+                        .textStyle(.bodyMedium)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+                }
+            } else {
+                Text(addressDetail)
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurfaceVariant)
+            }
+        }
+    }
+
+    private var addressDetail: String {
+        if row.port == RemoteProtocol.defaultPort {
+            return row.host
+        }
+        return String(localized: "\(row.host) · port \(String(row.port))")
+    }
+}
+
+/// A quieter row used in "Not listed?", "Or play what's on this phone", "Used before" and the
+/// pairing sheet.
+private struct SmallActionRow: View {
+    let systemImage: String
+    let title: String
+    var detail: String? = nil
+    var dimmed = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Metrics.space4) {
-                IconTile(systemImage: ThisDevice.systemImage)
+                Image(systemName: systemImage)
+                    .font(.system(size: 20))
+                    .foregroundStyle(Palette.onSurface)
+                    .frame(width: 40, height: 40)
+                    .background(Palette.secondaryContainer, in: .circle)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ThisDevice.label)
+                    Text(title)
                         .textStyle(.bodyLarge)
                         .foregroundStyle(Palette.onSurface)
-                    Text(connecting
-                        ? String(
-                            localized: "Stops connecting · \(songs) songs",
-                            comment: "On the connect screen while it connects, under On this phone: tapping it stops connecting to Clementine. The placeholder is how many songs are saved on the phone.")
-                        : String(localized: "\(songs) songs"))
-                        .textStyle(.bodyMedium)
-                        .foregroundStyle(Palette.onSurfaceVariant)
+                    if let detail, !detail.isEmpty {
+                        Text(detail)
+                            .textStyle(.bodyMedium)
+                            .foregroundStyle(Palette.onSurfaceVariant)
+                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.forward")
+                    .font(.system(size: 18))
                     .foregroundStyle(Palette.onSurfaceVariant)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, Metrics.space4)
             .padding(.vertical, Metrics.space3)
+            .frame(minHeight: 68)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("playOnPhone")
+        .disabled(dimmed)
+        .opacity(dimmed ? 0.45 : 1)
     }
 }
 
-private struct ServerRow: View {
-    let server: DiscoveredServer
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Metrics.space4) {
-                IconTile(systemImage: "desktopcomputer")
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(server.name)
-                        .textStyle(.bodyLarge)
-                        .foregroundStyle(Palette.onSurface)
-                    Text("\(server.host) · port \(String(server.port))")
-                        .textStyle(.bodyMedium)
-                        .foregroundStyle(Palette.onSurfaceVariant)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, Metrics.space4)
-            .padding(.vertical, Metrics.space3)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("server-\(server.name)")
-    }
-}
-
+/// Empty state inside the "On your network" card while searching.
 private struct Searching: View {
+    @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 18
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space1) {
-            HStack(spacing: Metrics.space3) {
-                ProgressView()
-                    .controlSize(.small)
+        HStack(alignment: .top, spacing: Metrics.space4) {
+            ProgressView()
+                .tint(Palette.primary)
+                .scaleEffect(1.3)
+                .frame(width: 48, height: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.space1) {
                 Text("Looking for Clementine…")
-                    .textStyle(.bodyLarge)
+                    .font(.system(size: titleSize, weight: .semibold))
                     .foregroundStyle(Palette.onSurface)
+                Text(String(
+                    localized: "Is it running on your computer? This phone needs to be on the same Wi-Fi.",
+                    comment: "On the connect screen, under \"Looking for Clementine…\", when no Clementine has been found on the network yet."))
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurfaceVariant)
             }
-            Text("Not showing up? Check that its network remote is turned on, or enter its address below.")
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Palette.onSurfaceVariant)
+            Spacer(minLength: 0)
         }
-        .padding(Metrics.space4)
+        .padding(.horizontal, Metrics.space4)
+        .padding(.vertical, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
         .accessibilityIdentifier("searching")
     }
 }
 
 /// Shown instead of [Searching] when the local network permission was refused.
 private struct NotSearching: View {
-    @Environment(\.openURL) private var openURL
+    let openSettings: () -> Void
+    @ScaledMetric(relativeTo: .headline) private var titleSize: CGFloat = 18
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space1) {
-            HStack(spacing: Metrics.space3) {
-                Image(systemName: "wifi.slash")
-                    .foregroundStyle(Palette.onSurfaceVariant)
-                    .accessibilityHidden(true)
-                Text("Not looking on this network")
-                    .textStyle(.bodyLarge)
+        HStack(alignment: .top, spacing: Metrics.space4) {
+            Image(systemName: "wifi.slash")
+                .font(.system(size: 26))
+                .foregroundStyle(Palette.primary)
+                .frame(width: 48, height: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Metrics.space1) {
+                Text("Local Network is off")
+                    .font(.system(size: titleSize, weight: .semibold))
                     .foregroundStyle(Palette.onSurface)
+                Text(String(
+                    localized: "Turn it on in Settings so this app can find Clementine on your network.",
+                    comment: "On the connect screen, under \"Local Network is off\", when the local network permission was refused."))
+                    .textStyle(.bodyMedium)
+                    .foregroundStyle(Palette.onSurfaceVariant)
+                Button("Open Settings", action: openSettings)
+                    .buttonStyle(.borderedProminent)
+                    .filledButtonTint()
+                    .frame(minHeight: 44)
+                    .padding(.top, Metrics.space2)
+                    .accessibilityIdentifier("openSettings")
             }
-            Text("Without Local Network access, Clementine Remote can't find Clementine on your network. Enter its address below, or turn on Local Network in Settings.")
-                .textStyle(.bodyMedium)
-                .foregroundStyle(Palette.onSurfaceVariant)
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    openURL(url)
-                }
-            }
-            .frame(minHeight: 44)
+            Spacer(minLength: 0)
         }
-        .padding(Metrics.space4)
+        .padding(.horizontal, Metrics.space4)
+        .padding(.vertical, 20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityIdentifier("not-searching")
     }
 }
 
-/// Addresses connected to before that match what's typed.
-private struct Suggestions: View {
-    let host: String
-    let known: [String]
-    let pick: (String) -> Void
+/// Sheet for connecting by typing an IP address or host name, or picking one used before.
+private struct EnterAddressSheet: View {
+    let knownHosts: [String]
+    let onConnect: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.displayScale) private var displayScale
+    @State private var draft: String
+    @State private var hasEdited = false
+    @FocusState private var isFocused: Bool
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 24
 
-    var body: some View {
-        let matches = known.filter { $0 != host && (host.isEmpty || $0.localizedCaseInsensitiveContains(host)) }
-        if !matches.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(matches.prefix(5), id: \.self) { suggestion in
-                    Button {
-                        pick(suggestion)
-                    } label: {
-                        Label(suggestion, systemImage: "clock.arrow.circlepath")
-                            .textStyle(.bodyLarge)
-                            .foregroundStyle(Palette.onSurface)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .padding(.horizontal, Metrics.space3)
-                            .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .background(Palette.surfaceContainerHigh, in: .rect(cornerRadius: Metrics.shapeSmall))
-        }
+    init(initialHost: String, knownHosts: [String], onConnect: @escaping (String) -> Void) {
+        self.knownHosts = knownHosts
+        self.onConnect = onConnect
+        _draft = State(initialValue: initialHost)
     }
-}
-
-/// How to pair: scan Clementine's code, with the button that opens the camera to.
-private struct ScanHint: View {
-    let enabled: Bool
-    let scan: () -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: Metrics.space4) {
-            Image(systemName: "qrcode")
-                .font(.title2)
-                .foregroundStyle(Palette.onPrimaryContainer)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Metrics.space3) {
-                Text(String(
-                    localized: "Quickest and safest: scan the code in Clementine's Network Remote settings.",
-                    comment: "On the connect screen, beside a QR code icon and above the button that opens the camera: how to pair."))
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Palette.onPrimaryContainer)
-                Button(String(
-                    localized: "Scan the code",
-                    comment: "Button on the connect screen: opens the camera, in the app, to scan Clementine's pairing code."),
-                    action: scan)
+        let trimmed = draft.trimmingCharacters(in: .whitespaces)
+        let suggestions = ConnectList.usedBefore(knownHosts: knownHosts, typed: draft, edited: hasEdited)
+        let hairline = 1 / max(displayScale, 1)
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
+                    Text(String(
+                        localized: "Enter the address",
+                        comment: "Row on the connect screen, and title of the sheet it opens, to connect by typing a computer's IP address or host name."))
+                        .font(.system(size: titleSize, weight: .bold))
+                        .foregroundStyle(Palette.onSurface)
+                        .accessibilityAddTraits(.isHeader)
+
+                    VStack(alignment: .leading, spacing: Metrics.space2) {
+                        Text("Address")
+                            .textStyle(.labelLarge)
+                            .foregroundStyle(Palette.onSurfaceVariant)
+                        TextField("Address", text: $draft, prompt: Text(verbatim: "192.168.1.20"))
+                            .textContentType(.URL)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .submitLabel(.go)
+                            .focused($isFocused)
+                            .onChange(of: draft) { oldValue, newValue in
+                                if oldValue != newValue {
+                                    hasEdited = true
+                                }
+                            }
+                            .onSubmit {
+                                if !trimmed.isEmpty {
+                                    onConnect(trimmed)
+                                }
+                            }
+                            .padding(.horizontal, Metrics.space4)
+                            .frame(minHeight: 56)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: Metrics.shapeMedium)
+                                    .strokeBorder(
+                                        isFocused ? Palette.primary : Palette.outline,
+                                        lineWidth: isFocused ? 2 : 1)
+                            }
+                            .accessibilityIdentifier("address")
+                    }
+
+                    Button {
+                        if !trimmed.isEmpty {
+                            onConnect(trimmed)
+                        }
+                    } label: {
+                        Text("Connect")
+                            .frame(maxWidth: .infinity, minHeight: 50)
+                    }
                     .buttonStyle(.borderedProminent)
                     .filledButtonTint()
-                    .disabled(!enabled)
-                    .accessibilityIdentifier("scanCode")
+                    .disabled(trimmed.isEmpty)
+                    .accessibilityIdentifier("connect")
+
+                    if !suggestions.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionTitle(verbatim: String(
+                                localized: "Used before",
+                                comment: "Section heading in the \"Enter the address\" sheet, above addresses connected to before."))
+                                .padding(.horizontal, Metrics.space2)
+                                .padding(.top, Metrics.space2)
+
+                            VStack(spacing: 0) {
+                                ForEach(Array(suggestions.enumerated()), id: \.element) { index, suggestion in
+                                    if index > 0 {
+                                        Palette.outlineVariant
+                                            .frame(height: hairline)
+                                            .accessibilityHidden(true)
+                                    }
+                                    SmallActionRow(
+                                        systemImage: "clock.arrow.circlepath",
+                                        title: suggestion
+                                    ) {
+                                        onConnect(suggestion.trimmingCharacters(in: .whitespaces))
+                                    }
+                                    .accessibilityIdentifier("usedBefore-\(suggestion)")
+                                }
+                            }
+                            .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
+                            .clipShape(.rect(cornerRadius: Metrics.shapeMedium))
+                        }
+                    }
+                }
+                .padding(.horizontal, Metrics.space4)
+                .padding(.bottom, Metrics.space6)
             }
-            Spacer(minLength: 0)
+            .background(Palette.surface)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
         }
-        .padding(Metrics.space4)
-        .background(Palette.primaryContainer, in: .rect(cornerRadius: Metrics.shapeMedium))
-        .accessibilityIdentifier("scanHint")
+        .accessibilityIdentifier("enterAddressSheet")
+        .onAppear {
+            isFocused = true
+        }
     }
 }
 
-/// Pairing under way, which can be stopped.
-private struct PairingProgress: View {
-    let cancel: () -> Void
+/// Sheet for choosing how to pair with a known Clementine: scan its code or type the eight words.
+private struct PairChooserSheet: View {
+    let target: PairingTarget
+    let onScan: () -> Void
+    let onWords: () -> Void
+    let onCancel: () -> Void
+    @Environment(\.displayScale) private var displayScale
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 24
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space2) {
-            ProgressView()
-                .progressViewStyle(.linear)
-            HStack {
-                Text(String(localized: "Pairing with Clementine", comment: "Shown while pairing with Clementine."))
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Palette.onSurface)
-                Spacer()
-                Button("Cancel", action: cancel)
+        let hairline = 1 / max(displayScale, 1)
+        let whereToLook = String(
+            localized: "Open Tools → Preferences → Network Remote on that computer, and look under Pair a device.",
+            comment: "In the pairing sheet, telling the user where to find the pairing code in Clementine on their computer.")
+        let description: String = if target.needed {
+            String(
+                localized: "Clementine on \(target.name) only connects to paired devices.",
+                comment: "First sentence in the pairing sheet when Clementine refused an unpaired device. The placeholder is the computer's name or address.")
+                + " " + whereToLook
+        } else {
+            whereToLook
+        }
+
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Metrics.space4) {
+                    Text(target.again
+                        ? String(
+                            localized: "Pair with \(target.name) again",
+                            comment: "Title of the pairing sheet and the word-entry sheet, when this device was paired with that Clementine before. The placeholder is the computer's name or address.")
+                        : String(
+                            localized: "Pair with \(target.name)",
+                            comment: "Title of the pairing sheet and the word-entry sheet. The placeholder is the computer's name or address."))
+                        .font(.system(size: titleSize, weight: .bold))
+                        .foregroundStyle(Palette.onSurface)
+                        .accessibilityAddTraits(.isHeader)
+
+                    Text(description)
+                        .textStyle(.bodyLarge)
+                        .foregroundStyle(Palette.onSurfaceVariant)
+
+                    VStack(spacing: 0) {
+                        SmallActionRow(
+                            systemImage: "qrcode",
+                            title: String(
+                                localized: "Scan the code",
+                                comment: "Row on the connect screen and in the pairing sheet: opens the camera, in the app, to scan Clementine's pairing code."),
+                            detail: String(
+                                localized: "Point your camera at the screen",
+                                comment: "Detail line under \"Scan the code\" in the pairing sheet."),
+                            action: onScan)
+                            .accessibilityIdentifier("scanCode")
+
+                        Palette.outlineVariant
+                            .frame(height: hairline)
+                            .accessibilityHidden(true)
+
+                        SmallActionRow(
+                            systemImage: "keyboard",
+                            title: String(
+                                localized: "Type the words",
+                                comment: "Row in the pairing sheet: pair with Clementine by typing the eight words it shows."),
+                            detail: String(
+                                localized: "Eight words, shown with the code",
+                                comment: "Detail line under \"Type the words\" in the pairing sheet."),
+                            action: onWords)
+                            .accessibilityIdentifier("typeWords")
+                    }
+                    .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
+                    .clipShape(.rect(cornerRadius: Metrics.shapeMedium))
+                }
+                .padding(.horizontal, Metrics.space4)
+                .padding(.bottom, Metrics.space6)
+            }
+            .background(Palette.surface)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: onCancel)
+                }
             }
         }
-        .padding(.top, Metrics.space2)
-        .accessibilityIdentifier("pairing")
+        .accessibilityIdentifier("pairChooser")
     }
 }
 
@@ -822,7 +1255,8 @@ private struct PairByWordsSheet: View {
     let pair: (String) -> Void
     /// Opens the camera, to scan Clementine's code instead.
     let scan: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    /// Cancels back to the pairing chooser.
+    let cancel: () -> Void
     @State private var entry = WordEntry()
     @FocusState private var focused: Int?
 
@@ -891,17 +1325,18 @@ private struct PairByWordsSheet: View {
                 }
                 .padding(Metrics.space6)
             }
+            .background(Palette.surface)
             .navigationTitle(again
                 ? String(
                     localized: "Pair with \(name) again",
-                    comment: "Title of the sheet where the pairing words are typed, when this device was paired with that Clementine before. The placeholder is the computer's name or address.")
+                    comment: "Title of the pairing sheet and the word-entry sheet, when this device was paired with that Clementine before. The placeholder is the computer's name or address.")
                 : String(
                     localized: "Pair with \(name)",
-                    comment: "Title of the sheet where the pairing words are typed. The placeholder is the computer's name or address."))
+                    comment: "Title of the pairing sheet and the word-entry sheet. The placeholder is the computer's name or address."))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel", action: cancel)
                 }
             }
         }
@@ -955,27 +1390,5 @@ private struct PairByWordsSheet: View {
             RoundedRectangle(cornerRadius: 4)
                 .strokeBorder(focused == index ? Palette.primary : Palette.outline, lineWidth: focused == index ? 2 : 1)
         }
-    }
-}
-
-private struct Connecting: View {
-    let status: RemoteSession.Status
-    let cancel: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space2) {
-            ProgressView()
-                .progressViewStyle(.linear)
-            HStack {
-                Text(status == .downloadingData ? "Downloading data…" : "Connecting to Clementine…")
-                    .textStyle(.bodyMedium)
-                    .foregroundStyle(Palette.onSurface)
-                Spacer()
-                Button("Cancel", action: cancel)
-                    .accessibilityIdentifier("cancel")
-            }
-        }
-        .padding(.top, Metrics.space2)
-        .accessibilityIdentifier("connecting")
     }
 }

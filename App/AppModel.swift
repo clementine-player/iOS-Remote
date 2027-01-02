@@ -75,7 +75,26 @@ final class AppModel {
     var pairingPrompt: PairingPrompt?
 
     /// Whether pairing with a Clementine is under way.
-    private(set) var isPairing = false
+    var isPairing: Bool { pairingTarget != nil }
+
+    /// The Clementine currently being paired with, so the connect screen shows progress on its row.
+    private(set) var pairingTarget: ConnectProgressTarget?
+
+    /// Incremented whenever this model adds or forgets a pairing, so the connect screen refreshes
+    /// its paired badges without reading the Keychain on every render.
+    private(set) var pairingsVersion = 0
+
+    /// The Clementine currently being connected to or paired with, if any.
+    var connectProgress: ConnectProgressTarget? {
+        if session.status.isConnecting, let endpoint = session.endpoint {
+            let name = session.hostName.isEmpty ? nil : session.hostName
+            return ConnectProgressTarget(
+                endpoint: endpoint,
+                name: name,
+                stage: session.status == .downloadingData ? .downloadingData : .connecting)
+        }
+        return pairingTarget
+    }
 
     /// The device secrets this phone holds, one per Clementine it paired with.
     let pairingStore = PairingStore()
@@ -186,6 +205,7 @@ final class AppModel {
     /// this phone. Connected already, it opens On this phone, to play from it.
     func playWithoutClementine() {
         stopAutoConnecting()
+        cancelPairing()
         connectProblem = nil
         selectedTab = .downloads
         isPlayerPresented = false
@@ -513,8 +533,10 @@ final class AppModel {
             connectProblem = .authCode
         case .disconnected(.notAuthenticated):
             // Clementine only allows paired devices, and this phone connected in the clear.
+            // Open the pairing chooser directly, with no alert first.
+            stopAutoConnecting()
             if let endpoint = session.endpoint {
-                pairingPrompt = .needed(endpoint, name: session.hostName)
+                pairingPrompt = .choose(PairingTarget(endpoint: endpoint, name: session.hostName, again: false, needed: true))
             }
         case .disconnected(.notLocalNetwork):
             connectProblem = .notLocalNetwork
@@ -564,8 +586,10 @@ final class AppModel {
     }
 
     /// Opens the camera, to scan Clementine's pairing code, if this device can (`canScan`).
-    func scanCode(canScan: Bool) {
-        pairingPrompt = canScan ? .scanning : .failed(.noCamera)
+    /// When opened from the pairing chooser (or its word sheet), `returnTo` brings the user back
+    /// to that chooser if they cancel.
+    func scanCode(canScan: Bool, returnTo: PairingTarget? = nil) {
+        pairingPrompt = canScan ? .scanning(returnTo: returnTo) : .failed(.noCamera)
     }
 
     /// The camera saw a QR code with `text`: if it's Clementine's pairing code, closes the camera
@@ -607,50 +631,48 @@ final class AppModel {
     private func deviceForgotten() {
         guard let endpoint = session.endpoint, let pairing = pairingStore.pairing(at: endpoint) else { return }
         pairingStore.forget(pairing.serverID)
+        pairingsVersion += 1
         pairingPrompt = .removed(endpoint, name: session.hostName)
     }
 
-    /// Pairs again with the Clementine `name` at `endpoint`, by its words or its code.
+    /// Pairs again with the Clementine `name` at `endpoint`, opening the pairing chooser.
     func pairAgain(at endpoint: Endpoint, name: String) {
-        pairingPrompt = .words(endpoint, name: name, again: true)
+        stopAutoConnecting()
+        pairingPrompt = .choose(PairingTarget(endpoint: endpoint, name: name, again: true, needed: false))
     }
 
-    /// Disconnects from the Clementine connected to, and pairs with it by typing the words it
-    /// shows, from the connection sheet.
+    /// Disconnects from the Clementine connected to, and opens the pairing chooser for it,
+    /// from the connection sheet.
     func pairWithConnectedClementine() {
         guard let endpoint = session.endpoint else { return }
         let name = session.computerName
         stopAutoConnecting()
         session.disconnect()
-        pairingPrompt = .words(endpoint, name: name, again: false)
+        pairingPrompt = .choose(PairingTarget(endpoint: endpoint, name: name, again: false, needed: false))
     }
 
-    /// Pairs with the Clementine `name` at `endpoint`, which only allows paired devices, by its
-    /// words or its code.
-    func pair(at endpoint: Endpoint, name: String) {
-        pairingPrompt = .words(endpoint, name: name, again: false)
-    }
-
-    /// Pairs by typing the words the Clementine at `host` shows.
-    func pairByWords(host: String) {
-        let host = host.trimmingCharacters(in: .whitespaces)
-        guard !host.isEmpty else { return }
+    /// Opens the eight-word entry sheet for `target`, from the pairing chooser.
+    func pairByWords(target: PairingTarget) {
         stopAutoConnecting()
-        pairingPrompt = .words(Endpoint(host: host, port: settings.port), name: name(of: host), again: false)
+        pairingPrompt = .words(target)
     }
 
     /// Pairs over `code`, the words typed, with the Clementine at `endpoint`.
-    func pair(code: String, at endpoint: Endpoint) {
+    func pair(code: String, at endpoint: Endpoint, name: String? = nil) {
         // Pairing again with the Clementine at that address replaces this phone's record there.
         let replaces = pairingStore.pairing(at: endpoint)?.deviceID
-        pair(at: [endpoint.host], port: endpoint.port, psk: .pairing(canonicalCode: code), expectedServerID: nil,
+        pair(at: [endpoint.host], port: endpoint.port, name: name, psk: .pairing(canonicalCode: code), expectedServerID: nil,
              replacesDeviceID: replaces)
     }
 
     /// Pairs with the Clementine whose code was scanned, as `link` says.
     func pair(with link: PairingLink) {
         let psk = Psk(identity: RemoteKeys.linkIdentity, key: RemoteKeys.linkKey(linkSecret: link.linkSecret))
-        pair(at: link.hosts, port: link.port, psk: psk, expectedServerID: link.serverID,
+        let lastPort = settings.lastPort ?? settings.port
+        let name = settings.lastServerName
+        let isSameServer = pairingStore.pairing(for: link.serverID) != nil
+        let knownName = (isSameServer && !name.isEmpty && link.port == lastPort && link.hosts.contains(settings.lastHost)) ? name : nil
+        pair(at: link.hosts, port: link.port, name: knownName, psk: psk, expectedServerID: link.serverID,
              replacesDeviceID: pairingStore.pairing(for: link.serverID)?.deviceID)
     }
 
@@ -658,18 +680,20 @@ final class AppModel {
     func cancelPairing() {
         pairingTask?.cancel()
         pairingTask = nil
-        isPairing = false
+        pairingTarget = nil
     }
 
     /// Pairs over `psk` with the Clementine at the first of `hosts` that takes it, and then connects
     /// to it there.
     private func pair(
-        at hosts: [String], port: UInt16, psk: Psk, expectedServerID: String?, replacesDeviceID: String?
+        at hosts: [String], port: UInt16, name: String?, psk: Psk, expectedServerID: String?, replacesDeviceID: String?
     ) {
         guard !hosts.isEmpty else { return }
+        stopAutoConnecting()
         cancelPairing()
         connectProblem = nil
-        isPairing = true
+        pairingTarget = ConnectProgressTarget(
+            endpoint: Endpoint(host: hosts[0], port: port), name: name, stage: .pairing)
         let clientName = UIDevice.current.name
         pairingTask = Task { [weak self] in
             let (host, result) = await PairingClient.pairAtFirst(hosts) { host in
@@ -678,18 +702,19 @@ final class AppModel {
                     expectedServerID: expectedServerID, replacesDeviceID: replacesDeviceID)
             }
             guard let self, !Task.isCancelled else { return }
-            self.isPairing = false
+            self.pairingTarget = nil
             self.pairingTask = nil
-            self.paired(at: Endpoint(host: host, port: port), result: result)
+            self.paired(at: Endpoint(host: host, port: port), name: name, result: result)
         }
     }
 
-    private func paired(at endpoint: Endpoint, result: PairingResult) {
+    private func paired(at endpoint: Endpoint, name: String?, result: PairingResult) {
         switch result {
         case .paired(let pairing):
             pairingStore.put(pairing)
             pairingStore.rememberAddress(pairing.serverID, at: endpoint)
-            connect(host: endpoint.host, port: endpoint.port)
+            pairingsVersion += 1
+            connect(host: endpoint.host, port: endpoint.port, name: name)
         case .cantConnect:
             pairingPrompt = .failed(.cantConnect(host: endpoint.host))
         case .codeNotTaken:
@@ -881,26 +906,48 @@ enum ConnectProblem: Equatable, Identifiable {
     var id: String { String(describing: self) }
 }
 
+/// A known Clementine that the user is choosing how to pair with.
+struct PairingTarget: Equatable, Sendable {
+    let endpoint: Endpoint
+    let name: String
+    /// True when this phone was paired with this Clementine before.
+    let again: Bool
+    /// True when opened because Clementine refused an unpaired phone.
+    let needed: Bool
+}
+
 /// A question or message about pairing, shown over the connect screen.
 enum PairingPrompt: Equatable, Identifiable {
     /// A pairing code was scanned: pair with the Clementine it's from? With `replacing`, the name
     /// of that Clementine, this phone is paired with it already, and pairing again replaces that.
     case fromLink(PairingLink, replacing: String?)
-    /// Pair with the Clementine `name` at the endpoint by typing the words it shows; `again` when
-    /// this phone was paired with it before.
-    case words(Endpoint, name: String, again: Bool)
-    /// The camera, scanning for Clementine's pairing code.
-    case scanning
+    /// Choose how to pair with a known Clementine: scan its code or type the words.
+    case choose(PairingTarget)
+    /// Pair with the Clementine by typing the words it shows.
+    case words(PairingTarget)
+    /// The camera, scanning for Clementine's pairing code; returns to `returnTo` on cancel if
+    /// opened from the pairing chooser.
+    case scanning(returnTo: PairingTarget? = nil)
     case failed(PairingFailure)
     /// What answered at the endpoint as the paired Clementine `name` couldn't prove it's that
     /// Clementine, as after reinstalling it, or if it's something else pretending.
     case identityChanged(Endpoint, name: String)
     /// The Clementine `name` at the endpoint says this phone was removed from its paired devices.
     case removed(Endpoint, name: String)
-    /// The Clementine `name` at the endpoint only allows paired devices, and this phone isn't one.
-    case needed(Endpoint, name: String)
 
     var id: String { String(describing: self) }
+
+    enum PresentationKind: Equatable {
+        case sheet, cover, alert
+    }
+
+    var presentationKind: PresentationKind {
+        switch self {
+        case .choose, .words: .sheet
+        case .scanning: .cover
+        case .fromLink, .failed, .identityChanged, .removed: .alert
+        }
+    }
 }
 
 /// Why pairing didn't work.
