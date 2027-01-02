@@ -230,7 +230,7 @@ struct ConnectView: View {
                 .background(Palette.surfaceContainerLow, in: .rect(cornerRadius: Metrics.shapeMedium))
             }
 
-            ScanHint(enabled: !connecting) {
+            ScanHint(enabled: !connecting && !model.isPairing) {
                 model.scanCode(canScan: PairingScanner.isAvailable)
             }
 

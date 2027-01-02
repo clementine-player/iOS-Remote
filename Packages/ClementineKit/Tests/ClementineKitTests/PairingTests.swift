@@ -506,6 +506,24 @@ struct PairedConnectionsTests {
         #expect(PairedConnections.psk(for: marvin) == nil)
     }
 
+    /// Downloads connect to the address the session's connection resolved a host name to.
+    @Test func theAddressAHostNameLedToGetsItsKeyToo() async throws {
+        let store = storeWithZem()
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        let named = Endpoint(host: "localhost", port: clementine.endpoint.port)
+        store.rememberAddress("zem", at: named)
+        PairedConnections.use(store)
+        defer { PairedConnections.use(PairingStore()) }
+
+        let channel = MessageChannel(endpoint: named)
+        defer { channel.cancel() }
+        try await channel.open()
+        #expect(store.serverID(at: clementine.endpoint) == nil)
+        PairedConnections.opened(channel, with: store.pairing(for: "zem")?.newPsk(), to: named)
+        #expect(store.serverID(at: clementine.endpoint) == "zem")
+    }
+
     /// A Clementine this phone is paired with answers in the clear, at an address the phone didn't
     /// know it at. The phone uses nothing it said and connects again inside TLS, which this
     /// Clementine, having no key, drops during the handshake: a reset before any TLS record, which

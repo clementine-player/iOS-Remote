@@ -30,6 +30,10 @@ public enum PairedConnections {
         let pairings = store.withLock { $0 }
         guard let pairing = pairings.pairing(at: endpoint) else { return }
         pairings.connected(to: pairing.serverID, withKey: psk.key)
+        // Downloads connect to the address a host name led to, so they need its key there too.
+        if let resolved = channel.remoteEndpoint, pairings.serverID(at: resolved) != pairing.serverID {
+            pairings.rememberAddress(pairing.serverID, at: resolved)
+        }
         guard pairing.shouldRekey(over: channel.tlsGroupCode),
               rekeying.withLock({ $0.insert(pairing.serverID).inserted }) else { return }
         Task.detached {

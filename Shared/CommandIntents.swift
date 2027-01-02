@@ -26,8 +26,10 @@ extension CommandIntent {
     static func mapError(_ error: Error) -> CommandError {
         guard let remoteError = error as? RemoteCommandError else { return .unreachable }
         switch remoteError {
-        case .disconnected(.wrongAuthCode), .disconnected(.notAuthenticated):
+        case .disconnected(.wrongAuthCode):
             return .wrongAuthCode
+        case .disconnected(.notAuthenticated):
+            return .needsPairing
         case .disconnected(.notLocalNetwork):
             return .notLocalNetwork
         case .disconnected:
@@ -40,6 +42,7 @@ enum CommandError: Error, CustomLocalizedStringResourceConvertible {
     case noClementine
     case unreachable
     case wrongAuthCode
+    case needsPairing
     case notLocalNetwork
     case refused
 
@@ -51,6 +54,10 @@ enum CommandError: Error, CustomLocalizedStringResourceConvertible {
             LocalizedStringResource(
                 "Enter the auth code shown in Clementine's Network Remote settings.",
                 comment: "Shortcut and widget error when Clementine rejects the saved auth code.")
+        case .needsPairing:
+            LocalizedStringResource(
+                "Clementine only allows paired devices. Open Clementine Remote to pair with it.",
+                comment: "Shortcut and widget error when Clementine only takes paired devices, and this one isn't paired with it.")
         case .notLocalNetwork:
             LocalizedStringResource(
                 "Clementine only accepts connections from its local network.",
