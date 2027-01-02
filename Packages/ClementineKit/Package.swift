@@ -13,8 +13,8 @@ let openssl: Target = {
     }
     return .binaryTarget(
         name: "OpenSSL",
-        url: "https://github.com/clementine-player/iOS-Remote/releases/download/openssl-4.1.1-1/OpenSSL.xcframework.zip",
-        checksum: "ef345c98afa7d054298ac96420568431714aa5c3b491cb92162443db41a87ac5"
+        url: "https://github.com/clementine-player/iOS-Remote/releases/download/openssl-4.1.1-2/OpenSSL.xcframework.zip",
+        checksum: "03727de686d048b95d1d5ed6973bb043da22ec0ab6215683d35698a4951d09be"
     )
 }()
 
