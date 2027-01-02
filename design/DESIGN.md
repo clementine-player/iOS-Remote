@@ -53,7 +53,7 @@ In testing builds, Downloads is On this phone, which the app also shows without 
 | Drawer: Search, Player, Playlists, Library, Downloads, Settings, Quit | Bottom navigation: Queue, Library, Internet, Search, Downloads | `TabView` with five `Tab`s (Internet only when Clementine can be browsed) |
 | Player tab with pages Player, Song details, Clementine | Mini player above the navigation, full-screen player sheet | `.tabViewBottomAccessory` mini player; `.fullScreenCover` player with a zoom transition from it |
 | Song details page | Details and lyrics bottom sheet | `.sheet` with medium and large detents; Details / Lyrics segmented control |
-| Connection page, Settings and Quit in the drawer | Connection chip at the top right, opening the connection sheet | Toolbar button on every tab root; `.sheet` |
+| Connection page, Settings and Quit in the drawer | Connection chip at the top right, opening the connection sheet; on iPad, beside the tabs, only its icon | Toolbar button on every tab root; `.sheet` |
 | Playlist spinner | Large app bar with the playlist name, chips to switch playlists | Large navigation title, horizontally scrolling chips |
 | Library with its own back handling | Drill down with back navigation | `NavigationStack` pushes |
 | Contextual action bar for multiple selection | Selection bar | `List` edit mode, actions in the bottom toolbar, which takes the place of the tab bar and mini player |

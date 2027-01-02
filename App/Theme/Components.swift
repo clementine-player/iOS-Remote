@@ -263,8 +263,11 @@ struct SongThumbnail: View {
     }
 }
 
-/// The Clementine being controlled, at the top right of each tab; opens the connection sheet.
+/// The Clementine being controlled, at the top right of each tab; opens the connection sheet. Where
+/// the tabs are in the same bar, as on an iPad, it's only the icon: there's no room for a name beside
+/// them, and the system would move the chip into the bar's overflow menu, out of sight.
 struct ConnectionChip: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(AppModel.self) private var model
     @Environment(RemoteSession.self) private var session
 
@@ -277,11 +280,13 @@ struct ConnectionChip: View {
             HStack(spacing: 6) {
                 Image(systemName: online ? "desktopcomputer" : "wifi.exclamationmark")
                     .foregroundStyle(online ? Palette.primary : Palette.onErrorContainer)
-                Text(online ? session.computerName : String(localized: "Reconnecting…"))
-                    .font(.subheadline.weight(.medium))
-                    .lineLimit(1)
-                    .frame(maxWidth: 160)
-                    .fixedSize()
+                if horizontalSizeClass != .regular {
+                    Text(online ? session.computerName : String(localized: "Reconnecting…"))
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .frame(maxWidth: 160)
+                        .fixedSize()
+                }
                 if encrypted {
                     Image(systemName: "lock.fill")
                         .font(.caption)
