@@ -777,7 +777,7 @@ extension AppModel {
                       settings.downloadNetwork, expensive: path.expensive, constrained: path.constrained),
                   !Task.isCancelled
             else { return false }
-            return await BackgroundSync.run(session: session, syncer: syncer, settings: settings, pushes: pushes) {
+            return await BackgroundSync.run(session: session, syncer: syncer, settings: settings, pushes: pushes, pairings: pairingStore) {
                 UIApplication.shared.applicationState == .background
             }
         }
