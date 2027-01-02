@@ -419,6 +419,15 @@ struct AboutView: View {
                                 .foregroundStyle(Palette.onSurfaceVariant)
                         }
                         Section {
+                            Text(verbatim: "OpenSSL")
+                                .textStyle(.bodyLarge)
+                            Text(
+                                "Copyright The OpenSSL Project Authors. Licensed under the Apache License, Version 2.0.",
+                                comment: "In Open-source software, under OpenSSL: the library that encrypts the connection to Clementine.")
+                                .textStyle(.bodyMedium)
+                                .foregroundStyle(Palette.onSurfaceVariant)
+                        }
+                        Section {
                             Text(verbatim: "EFF short wordlist")
                                 .textStyle(.bodyLarge)
                             Text(
