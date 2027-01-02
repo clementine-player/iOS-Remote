@@ -2199,6 +2199,7 @@ public nonisolated struct Pb_Remote_ResponseDownloadTotalSize: Sendable {
   // `Message` and `Message+*Additions` files in the SwiftProtobuf library for
   // methods supported on all messages.
 
+  /// In bytes, capped at 2^31 - 1 for clients that don't read total_size_64.
   public var totalSize: Int32 {
     get {_totalSize ?? 0}
     set {_totalSize = newValue}
@@ -2217,12 +2218,23 @@ public nonisolated struct Pb_Remote_ResponseDownloadTotalSize: Sendable {
   /// Clears the value of `fileCount`. Subsequent reads from it will return its default value.
   public mutating func clearFileCount() {self._fileCount = nil}
 
+  /// In bytes, not capped. Older Clementines don't send it.
+  public var totalSize64: Int64 {
+    get {_totalSize64 ?? 0}
+    set {_totalSize64 = newValue}
+  }
+  /// Returns true if `totalSize64` has been explicitly set.
+  public var hasTotalSize64: Bool {self._totalSize64 != nil}
+  /// Clears the value of `totalSize64`. Subsequent reads from it will return its default value.
+  public mutating func clearTotalSize64() {self._totalSize64 = nil}
+
   public var unknownFields = SwiftProtobuf.UnknownStorage()
 
   public init() {}
 
   fileprivate var _totalSize: Int32? = nil
   fileprivate var _fileCount: Int32? = nil
+  fileprivate var _totalSize64: Int64? = nil
 }
 
 public nonisolated struct Pb_Remote_RequestGlobalSearch: Sendable {
@@ -7225,7 +7237,7 @@ nonisolated extension Pb_Remote_RequestRateSong: SwiftProtobuf.Message, SwiftPro
 
 nonisolated extension Pb_Remote_ResponseDownloadTotalSize: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   public static let protoMessageName: String = _protobuf_package + ".ResponseDownloadTotalSize"
-  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}total_size\0\u{3}file_count\0")
+  public static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}total_size\0\u{3}file_count\0\u{3}total_size_64\0")
 
   public mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -7235,6 +7247,7 @@ nonisolated extension Pb_Remote_ResponseDownloadTotalSize: SwiftProtobuf.Message
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularInt32Field(value: &self._totalSize) }()
       case 2: try { try decoder.decodeSingularInt32Field(value: &self._fileCount) }()
+      case 3: try { try decoder.decodeSingularInt64Field(value: &self._totalSize64) }()
       default: break
       }
     }
@@ -7251,12 +7264,16 @@ nonisolated extension Pb_Remote_ResponseDownloadTotalSize: SwiftProtobuf.Message
     try { if let v = self._fileCount {
       try visitor.visitSingularInt32Field(value: v, fieldNumber: 2)
     } }()
+    try { if let v = self._totalSize64 {
+      try visitor.visitSingularInt64Field(value: v, fieldNumber: 3)
+    } }()
     try unknownFields.traverse(visitor: &visitor)
   }
 
   public static func ==(lhs: Pb_Remote_ResponseDownloadTotalSize, rhs: Pb_Remote_ResponseDownloadTotalSize) -> Bool {
     if lhs._totalSize != rhs._totalSize {return false}
     if lhs._fileCount != rhs._fileCount {return false}
+    if lhs._totalSize64 != rhs._totalSize64 {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }

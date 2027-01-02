@@ -178,7 +178,9 @@ public struct SongDownloader: Sendable {
                 try? await channel.send(RemoteMessage(.disconnect))
                 return nil
             case .downloadTotalSize:
-                status.totalBytes = Int64(message.responseDownloadTotalSize.totalSize)
+                let total = message.responseDownloadTotalSize
+                // Older Clementines only send totalSize, which stops at 2 GiB.
+                status.totalBytes = total.hasTotalSize64 ? total.totalSize64 : Int64(total.totalSize)
                 update(status)
             case .transcodingFiles:
                 let transcoding = message.responseTranscoderStatus

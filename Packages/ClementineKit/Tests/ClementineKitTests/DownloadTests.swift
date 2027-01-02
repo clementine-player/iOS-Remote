@@ -81,6 +81,30 @@ struct DownloadTests {
         #expect(clementine.received[1].requestDownloadSongs.downloadItem == .itemAlbum)
     }
 
+    /// Clementine caps totalSize at 2 GiB, and sends the real size of a bigger download in
+    /// totalSize64.
+    @Test func readsTheSizeOfADownloadOver2GiB() async throws {
+        let clementine = try await FakeClementine()
+        defer { clementine.stop() }
+        let size: Int64 = 3_972_844_748
+        clementine.respond { message, client in
+            guard message.type == .downloadSongs else { return }
+            try? await client.send(RemoteMessage(.downloadTotalSize) {
+                $0.responseDownloadTotalSize.totalSize = Int32.max
+                $0.responseDownloadTotalSize.totalSize64 = size
+                $0.responseDownloadTotalSize.fileCount = 1000
+            })
+            try? await client.send(RemoteMessage(.downloadQueueEmpty))
+        }
+
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let status = await SongDownloader(
+            endpoint: clementine.endpoint, authCode: 0, request: Messages.downloadSongs(.itemAlbum),
+            playlistName: nil, options: DownloadOptions(directory: directory)
+        ).run { _ in }
+        #expect(status.totalBytes == size)
+    }
+
     @Test func skipsSongsItHasUnlessReplacing() async throws {
         let clementine = try await FakeClementine()
         defer { clementine.stop() }
