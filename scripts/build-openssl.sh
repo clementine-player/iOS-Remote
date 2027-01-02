@@ -3,10 +3,11 @@
 # Clementine (Packages/ClementineKit/Sources/CTls). Apple's own TLS can't do TLS 1.3 with an
 # external pre-shared key, which pairing and paired connections use.
 #
-# The xcframework has static libraries (libssl and libcrypto in one) for iOS devices, the iOS
-# simulator and macOS (for `swift test`), all arm64, with OpenSSL's headers and a module map.
+# The xcframework has static frameworks (libssl and libcrypto in one) for iOS devices, the iOS
+# simulator and macOS (for `swift test`), all arm64, with OpenSSL's headers and its
+# privacy manifest (scripts/openssl-PrivacyInfo.xcprivacy).
 # It's written to build/openssl/, zipped, with the checksum Package.swift's binaryTarget needs.
-# The openssl workflow runs this and attaches the zip to a GitHub release.
+# The openssl workflow runs this, signs what it built (scripts/sign-openssl.sh) and releases it.
 #
 # With --local, it also puts the xcframework in Packages/ClementineKit, which then uses it in
 # place of the release's (to try a new build before releasing it).
@@ -66,22 +67,72 @@ build() {
         make -j "$jobs" build_libs > build.log
         make install_dev > install.log
     )
-    mkdir -p "$out/$name"
-    # One library, so the binary target is one library to link.
-    libtool -static -D -o "$out/$name/libOpenSSL.a" "$prefix/lib/libssl.a" "$prefix/lib/libcrypto.a"
-    # The headers, as <openssl/...>, with a module map for clang modules.
-    mkdir -p "$out/$name/include"
-    cp -R "$prefix/include/openssl" "$out/$name/include/"
-    cat > "$out/$name/include/module.modulemap" <<'EOF'
-module OpenSSL {
-    header "openssl/ssl.h"
-    header "openssl/err.h"
-    header "openssl/evp.h"
-    header "openssl/rand.h"
-    link "OpenSSL"
-    export *
+    framework "$name"
 }
+
+# framework <name>: wraps what was built in openssl.framework. A framework, as a library on its
+# own can't carry the privacy manifest Apple asks of OpenSSL; static, so the code is still linked
+# into the app. Its name, in lower case, is what makes <openssl/ssl.h> find its headers. There's no module
+# map: only CTls's C includes them.
+framework() {
+    name=$1
+    framework="$out/$name/openssl.framework"
+    mkdir -p "$framework"
+    if [ "$name" = macos ]; then
+        # macOS frameworks are versioned, with links to the current version at the top.
+        contents="$framework/Versions/A"
+        resources="$contents/Resources"
+        mkdir -p "$resources"
+        ln -s A "$framework/Versions/Current"
+        for item in openssl Headers Resources; do
+            ln -s "Versions/Current/$item" "$framework/$item"
+        done
+        info="$resources/Info.plist"
+    else
+        contents=$framework
+        resources=$framework
+        info="$framework/Info.plist"
+    fi
+    # One library, so there's one to link.
+    libtool -static -D -o "$contents/openssl" "$prefix/lib/libssl.a" "$prefix/lib/libcrypto.a"
+    cp -R "$prefix/include/openssl" "$contents/Headers"
+    cp scripts/openssl-PrivacyInfo.xcprivacy "$resources/PrivacyInfo.xcprivacy"
+    case $name in
+        ios) platform=iPhoneOS min_key=MinimumOSVersion min=$ios_min ;;
+        iossimulator) platform=iPhoneSimulator min_key=MinimumOSVersion min=$ios_min ;;
+        macos) platform=MacOSX min_key=LSMinimumSystemVersion min=$macos_min ;;
+    esac
+    cat > "$info" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>openssl</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.clementine-player.openssl</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>openssl</string>
+    <key>CFBundlePackageType</key>
+    <string>FMWK</string>
+    <key>CFBundleShortVersionString</key>
+    <string>$version</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>$platform</string>
+    </array>
+    <key>CFBundleVersion</key>
+    <string>$version</string>
+    <key>$min_key</key>
+    <string>$min</string>
+</dict>
+</plist>
 EOF
+    plutil -lint -s "$info" "$resources/PrivacyInfo.xcprivacy"
 }
 
 build ios ios64-xcrun iphoneos "-mios-version-min=$ios_min"
@@ -89,13 +140,13 @@ build iossimulator iossimulator-arm64-xcrun iphonesimulator "-mios-simulator-ver
 build macos darwin64-arm64-cc macosx "-mmacosx-version-min=$macos_min"
 
 xcodebuild -create-xcframework \
-    -library "$out/ios/libOpenSSL.a" -headers "$out/ios/include" \
-    -library "$out/iossimulator/libOpenSSL.a" -headers "$out/iossimulator/include" \
-    -library "$out/macos/libOpenSSL.a" -headers "$out/macos/include" \
+    -framework "$out/ios/openssl.framework" \
+    -framework "$out/iossimulator/openssl.framework" \
+    -framework "$out/macos/openssl.framework" \
     -output "$out/OpenSSL.xcframework"
 cp "$work/src-macos/LICENSE.txt" "$out/OpenSSL.xcframework/LICENSE.txt"
 
-(cd "$out" && zip -q -r -X OpenSSL.xcframework.zip OpenSSL.xcframework)
+(cd "$out" && zip -q -r -y -X OpenSSL.xcframework.zip OpenSSL.xcframework)
 # What `swift package compute-checksum` gives: the zip's SHA-256.
 checksum=$(shasum -a 256 "$out/OpenSSL.xcframework.zip" | cut -d " " -f 1)
 echo "$checksum" > "$out/OpenSSL.xcframework.zip.checksum"

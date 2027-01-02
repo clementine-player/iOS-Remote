@@ -82,7 +82,8 @@ Without it, the release workflow releases nothing.
 
 ## How it signs in
 
-There are no certificates or provisioning profiles in the repository or its secrets.
+There are no certificates or provisioning profiles for the app in the repository or its secrets
+(the one there signs [OpenSSL](#openssl)).
 `scripts/archive.sh` builds the archive unsigned, and Xcode's cloud signing signs it as it's
 exported, with a distribution certificate Apple keeps and the profiles Xcode makes as it needs
 them. Before that, it signs the app and the widget ad hoc with their entitlements (the app group
@@ -165,6 +166,28 @@ archive has one. The dSYMs are kept with each run's artifacts too.
 
 In the project's settings, under *Security & Privacy*, turn on *Prevent Storing of IP
 Addresses*: Sentry would otherwise keep the address each report was sent from.
+
+## OpenSSL
+
+The app uses a build of OpenSSL from this repository's releases, which
+`Packages/ClementineKit/Package.swift` points at. To release a new one, such as for a security fix:
+
+1. Change the version in `scripts/build-openssl.sh`, and merge that.
+2. Run the openssl workflow on `main` (*Actions → openssl → Run workflow*), with a name such as
+   `openssl-4.1.1-2`. It builds OpenSSL, and waits.
+3. Approve the run (*Review deployments*). It signs the build, as Apple asks of OpenSSL, and
+   publishes it.
+4. Change the two lines of `Package.swift` the run's summary gives, and merge that.
+
+The certificate is in the repository's `openssl-signing` environment, which only `main` can use
+and a reviewer has to approve, as these secrets:
+
+- `SIGNING_CERTIFICATE_P12`: the team's Apple Distribution certificate with its private key,
+  exported from Keychain Access as a .p12 file, in base64
+- `SIGNING_CERTIFICATE_PASSWORD`: the password the .p12 was exported with
+
+It expires each year, and then needs replacing there. Builds signed before then stay good.
+Revoking it doesn't: OpenSSL then has to be signed and released again.
 
 ## One-time setup
 
