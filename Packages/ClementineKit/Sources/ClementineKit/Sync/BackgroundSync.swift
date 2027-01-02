@@ -3,7 +3,8 @@ import Foundation
 /// Updates what's kept on the phone in the background, with Update kept music in the background
 /// on. The app runs [run] from a background processing task about every 6 hours, which iOS starts
 /// while the phone is on power, usually overnight. A run connects to the last Clementine that
-/// synced, at its last address, syncs its rules and disconnects. It also runs [wake] for each push
+/// synced, at its last address or, if it's paired and not there, wherever it's found on the
+/// network now; syncs its rules and disconnects. It also runs [wake] for each push
 /// from a paired Clementine with changes for the phone.
 @MainActor
 public enum BackgroundSync {
@@ -15,6 +16,8 @@ public enum BackgroundSync {
     static let pushConnectTimeout: Duration = .seconds(5)
     /// How long a run for a push waits for the changes it's about.
     static let editsTimeout: Duration = .seconds(5)
+    /// How long a run looks on the network for a paired Clementine that isn't where it was.
+    static let searchTimeout: Duration = .seconds(3)
 
     /// Whether a run may use a network that's [expensive], such as mobile data, and
     /// [constrained], in Low Data Mode: what [network], chosen under Download over, allows, but
@@ -36,7 +39,7 @@ public enum BackgroundSync {
     @discardableResult
     public static func run(
         session: RemoteSession, syncer: Syncer, settings: Settings, pushes: PushRegistrar? = nil,
-        inBackground: () -> Bool = { true }
+        pairings: PairingStore = PairingStore(), inBackground: () -> Bool = { true }
     ) async -> Bool {
         guard TestingFeatures.enabled, settings.backgroundSync else { return false }
         switch session.status {
@@ -65,10 +68,17 @@ public enum BackgroundSync {
               let rules = try? await store.rules(serverID: serverID), hasRulesToSync(rules)
         else { return false }
 
-        guard let backgroundSession = await connect(
-            to: endpoint, serverID: serverID, settings: settings, timeout: connectTimeout),
-              backgroundSession.syncing.available
-        else { return false }
+        var backgroundSession = await connect(
+            to: endpoint, serverID: serverID, settings: settings, timeout: connectTimeout)
+        if backgroundSession == nil {
+            // Its address may have changed.
+            for found in await findOnNetwork(serverID: serverID, pairings: pairings) where found != endpoint {
+                guard !Task.isCancelled else { return false }
+                backgroundSession = await connect(to: found, serverID: serverID, settings: settings, timeout: connectTimeout)
+                if backgroundSession != nil { break }
+            }
+        }
+        guard let backgroundSession, backgroundSession.syncing.available else { return false }
         pushes?.register(with: backgroundSession)
         // If the user brought the app back to the foreground while connecting, let the foreground
         // connection handle syncing unless it's still disconnected/suspended.
@@ -88,8 +98,8 @@ public enum BackgroundSync {
     /// the network. iOS gives a push about 30 seconds, so the caller cancels this before then:
     /// what's downloaded so far stays, and the next sync carries on.
     ///
-    /// It connects to the Clementine that sent the push, wherever it last answered, which may not
-    /// be the last one that synced. False if the push isn't one to act on, or Clementine isn't
+    /// It connects to the Clementine that sent the push, wherever it last answered, or else
+    /// wherever it's found on the network now, which may not be the last one that synced. False if the push isn't one to act on, or Clementine isn't
     /// reachable: it pushes again later.
     @discardableResult
     public static func wake(
@@ -109,17 +119,52 @@ public enum BackgroundSync {
             port: settings.lastPort ?? settings.port)
         let known = pairings.endpoints(for: nudge.serverID)
         // Where the app last connected first, as the others may be from other networks.
-        for endpoint in known.filter({ $0 == last }) + known.filter({ $0 != last }) {
-            guard !Task.isCancelled else { return false }
-            guard let backgroundSession = await connect(
-                to: endpoint, serverID: nudge.serverID, settings: settings, timeout: pushConnectTimeout)
-            else { continue }
-            pushes?.register(with: backgroundSession)
-            await syncer.runExternalSync(using: backgroundSession, waitingForEdits: editsTimeout, downloads: downloads)
-            await backgroundSession.finishAndDisconnect()
-            return true
+        var reached = await connect(
+            toFirstOf: known.filter({ $0 == last }) + known.filter({ $0 != last }), serverID: nudge.serverID,
+            settings: settings)
+        if reached == nil, !Task.isCancelled {
+            // Its address may have changed.
+            let found = await findOnNetwork(serverID: nudge.serverID, pairings: pairings)
+            reached = await connect(toFirstOf: found.filter { !known.contains($0) }, serverID: nudge.serverID, settings: settings)
         }
-        return false
+        guard let backgroundSession = reached else { return false }
+        pushes?.register(with: backgroundSession)
+        await syncer.runExternalSync(using: backgroundSession, waitingForEdits: editsTimeout, downloads: downloads)
+        await backgroundSession.finishAndDisconnect()
+        return true
+    }
+
+    /// A session with the Clementine `serverID` at the first of `endpoints` it answers at, for a
+    /// push.
+    private static func connect(toFirstOf endpoints: [Endpoint], serverID: String, settings: Settings) async -> RemoteSession? {
+        for endpoint in endpoints {
+            guard !Task.isCancelled else { return nil }
+            if let session = await connect(to: endpoint, serverID: serverID, settings: settings, timeout: pushConnectTimeout) {
+                return session
+            }
+        }
+        return nil
+    }
+
+    /// Where the paired Clementine `serverID` is published on the network now, looking for up to
+    /// [searchTimeout], as when its computer's address changed: known by the tag of its server id.
+    /// Finding it notes each address as its own, so that connecting there goes inside TLS, where
+    /// the handshake is what's trusted. Nothing if this phone isn't paired with it.
+    static func findOnNetwork(serverID: String, pairings: PairingStore) async -> [Endpoint] {
+        guard pairings.pairing(for: serverID) != nil else { return [] }
+        let tag = RemoteKeys.zeroconfTag(serverID: serverID)
+        let browser = ServiceBrowser()
+        browser.start()
+        defer { browser.stop() }
+        let deadline = ContinuousClock.now + searchTimeout
+        while ContinuousClock.now < deadline, !Task.isCancelled {
+            let found = browser.servers.filter { $0.tag == tag }
+            if !found.isEmpty {
+                return found.map { Endpoint(host: $0.host, port: $0.port) }
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return []
     }
 
     /// A session of a background sync's own, so that looking for Clementine away from its network
