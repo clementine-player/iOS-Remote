@@ -90,9 +90,10 @@ final class AppModel {
     /// done first.
     private(set) var isAutoConnectOver = false
 
-    /// While connecting automatically, the network name of the Clementine being connected to, to
-    /// look for on the network if its saved address doesn't work.
-    private var autoConnectName: String?
+    /// While connecting automatically, the Clementine being connected to, to look for on the
+    /// network if its saved address doesn't work; and after losing the connection to a paired
+    /// Clementine, that one, to connect to again if it turns up at another address.
+    private var autoConnectTarget: AutoConnectTarget?
 
     init() {
         let session = RemoteSession()
@@ -405,25 +406,37 @@ final class AppModel {
 
     /// With "Connect automatically" on, connects to the Clementine last connected to, once per
     /// launch: at its saved address straight away, as that's quickest when the address hasn't
-    /// changed. If it can't be reached there and it was picked from the network, it's looked for
-    /// there by name instead ([autoConnect(among:)]).
+    /// changed. If it can't be reached there, it's looked for on the network instead
+    /// ([autoConnect(among:)]): by the tag of its server id if this phone is paired with it, or
+    /// by name if it was picked from the network.
     func autoConnect() {
         guard settings.autoConnect, !isAutoConnectOver, !settings.lastHost.isEmpty,
               session.status == .disconnected else { return }
-        let name = settings.lastServerName
-        connect(host: settings.lastHost, port: settings.lastPort, name: name.isEmpty ? nil : name)
-        autoConnectName = name.isEmpty ? nil : name
+        let name = settings.lastServerName.isEmpty ? nil : settings.lastServerName
+        let host = settings.lastHost.trimmingCharacters(in: .whitespaces)
+        let serverID = pairingStore.pairing(at: Endpoint(host: host, port: settings.lastPort ?? settings.port))?.serverID
+        connect(host: host, port: settings.lastPort, name: name)
+        if name != nil || serverID != nil {
+            autoConnectTarget = AutoConnectTarget(name: name, serverID: serverID)
+        }
     }
 
     /// While connecting automatically, connects to the Clementine being connected to if it's
     /// among [servers] at another address: once its saved address has failed, or straight away
     /// rather than waiting for the saved address to time out.
     func autoConnect(among servers: [DiscoveredServer]) {
-        guard let name = autoConnectName, let server = servers.first(where: { $0.name == name }) else { return }
+        guard let target = autoConnectTarget, let server = servers.first(where: target.matches) else { return }
         switch session.status {
         case .disconnected:
-            // Only when the saved address couldn't be reached: not, say, for a wrong auth code.
-            guard case .couldNotConnect? = session.closeReason else { return }
+            // Only when the saved address couldn't be reached, or what answered there couldn't
+            // prove it's the paired Clementine, as when another computer took the address; or
+            // the connection was lost. Not, say, for a wrong auth code.
+            switch session.closeReason {
+            case .couldNotConnect?, .identityChanged?, .lost?:
+                break
+            default:
+                return
+            }
         // Compare host and port so a server restarted on a new port at the same IP still triggers
         // reconnect.
         case .connecting where Endpoint(host: server.host, port: server.port) != session.endpoint:
@@ -434,10 +447,19 @@ final class AppModel {
         connect(host: server.host, port: server.port, name: server.name)
     }
 
+    /// The connection to Clementine was lost: if that was a paired Clementine, waits for it to
+    /// turn up on the network at another address, as when its computer's address changed, and
+    /// connects to it there. Not at the address just lost, so that a Clementine still there that
+    /// closed the connection isn't connected to again.
+    private func watchForNewAddress() {
+        guard let endpoint = session.endpoint, let pairing = pairingStore.pairing(at: endpoint) else { return }
+        autoConnectTarget = AutoConnectTarget(name: nil, serverID: pairing.serverID, notAt: endpoint)
+    }
+
     /// Stops connecting automatically for this launch.
     func stopAutoConnecting() {
         isAutoConnectOver = true
-        autoConnectName = nil
+        autoConnectTarget = nil
     }
 
     /// Connects again with a new auth code.
@@ -462,17 +484,27 @@ final class AppModel {
             artistImages.disconnected()
         }
         if status == .downloadingData || status == .connected {
-            // Reached Clementine: no need to look for it by name.
-            autoConnectName = nil
+            // Reached Clementine: no need to look for it on the network.
+            autoConnectTarget = nil
         }
         guard status == .disconnected, old != .disconnected else { return }
         isPlayerPresented = false
         isConnectionSheetPresented = false
-        if autoConnectName != nil, case .couldNotConnect? = session.closeReason {
-            // Not at its saved address: wait for it to show up on the network instead.
-            return
+        if autoConnectTarget != nil {
+            switch session.closeReason {
+            case .couldNotConnect?, .identityChanged?:
+                // Not at its saved address, or another computer has it: wait for it to show up
+                // on the network instead. If it's still published at that address, connecting
+                // there again says what's wrong.
+                return
+            default:
+                break
+            }
         }
-        autoConnectName = nil
+        autoConnectTarget = nil
+        if case .lost? = session.closeReason {
+            watchForNewAddress()
+        }
         switch session.closeReason {
         case nil:
             break

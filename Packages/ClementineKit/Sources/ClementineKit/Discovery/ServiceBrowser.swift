@@ -10,13 +10,16 @@ public struct DiscoveredServer: Sendable, Hashable, Identifiable {
     /// Its IPv4 or IPv6 address.
     public var host: String
     public var port: UInt16
+    /// The tag of its server id, if it publishes one (the Zeroconf `sid`).
+    public var tag: String?
 
     public var id: String { name }
 
-    public init(name: String, host: String, port: UInt16) {
+    public init(name: String, host: String, port: UInt16, tag: String? = nil) {
         self.name = name
         self.host = host
         self.port = port
+        self.tag = tag
     }
 }
 
@@ -171,6 +174,12 @@ public final class ServiceBrowser {
             isLocalNetworkDenied = false
         }
         servers.removeAll { !names.contains($0.name) }
+        // A Clementine's TXT record can change, as when encryption is turned on.
+        for index in servers.indices where servers[index].tag != tags[servers[index].name] {
+            let server = servers[index]
+            servers[index].tag = tags[server.name]
+            PairedConnections.foundOnNetwork(tag: tags[server.name], at: Endpoint(host: server.host, port: server.port))
+        }
         let removed = resources.withLock { state -> [Resolver] in
             var dropped: [Resolver] = []
             for (name, resolver) in state.resolvers where !names.contains(name) {
@@ -203,7 +212,7 @@ public final class ServiceBrowser {
 
     private func resolved(name: String, host: String, port: UInt16) {
         guard resources.withLock({ $0.resolvers[name] != nil }) else { return }
-        let server = DiscoveredServer(name: name, host: host, port: port)
+        let server = DiscoveredServer(name: name, host: host, port: port, tag: tags[name])
         // A paired Clementine that turned up at a new address is reached inside TLS there.
         PairedConnections.foundOnNetwork(tag: tags[name], at: Endpoint(host: host, port: port))
         if let index = servers.firstIndex(where: { $0.name == name }) {
